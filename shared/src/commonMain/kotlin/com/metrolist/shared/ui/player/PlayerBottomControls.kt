@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.metrolist.shared.constants.QueuePeekHeight
 import com.metrolist.shared.generated.resources.Res
+import com.metrolist.shared.generated.resources.add_to_playlist
 import com.metrolist.shared.generated.resources.hours
 import com.metrolist.shared.generated.resources.hours_and_minutes
 import com.metrolist.shared.generated.resources.less_than_one_minute
@@ -81,6 +82,9 @@ internal fun Modifier.focusedPlayerBorder(
     borderWidth: Dp = 3.dp,
 ): Modifier = focusOutline(shape, color, borderWidth)
 
+/** Fork: how much shorter the phone player's collapsed bottom bar is than upstream's. */
+internal val PlayerBottomBarTrim = 20.dp
+
 @Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun PlayerBottomControls(
@@ -105,6 +109,7 @@ internal fun PlayerBottomControls(
     controlHeight: Dp = QueuePeekHeight,
     touchTarget: Dp = 40.dp,
     showQueueHandle: Boolean = true,
+    onAddToPlaylist: (() -> Unit)? = null,
 ) {
     val hapticManager = rememberMetrolistHaptics()
     val playerConnection = LocalPlayerSession.current
@@ -132,8 +137,8 @@ internal fun PlayerBottomControls(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (showQueueHandle) {
-            Spacer(modifier = Modifier.height(8.dp))
             if (LocalIsTv.current) {
+                Spacer(modifier = Modifier.height(8.dp))
                 Box(
                     modifier =
                         Modifier
@@ -142,10 +147,11 @@ internal fun PlayerBottomControls(
                             .clip(RoundedCornerShape(2.dp))
                             .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)),
                 )
+                Spacer(modifier = Modifier.height(12.dp))
             } else {
-                Spacer(modifier = Modifier.height(4.dp))
+                // Fork: tighter gap above the phone player's bottom row (was 24 dp, see PlayerBottomBarTrim).
+                Spacer(modifier = Modifier.height(24.dp - PlayerBottomBarTrim))
             }
-            Spacer(modifier = Modifier.height(12.dp))
         }
         Row(
             modifier =
@@ -241,6 +247,33 @@ internal fun PlayerBottomControls(
                             contentDescription = stringResource(if (volume > 0.01f) Res.string.mute else Res.string.unmute),
                             modifier = Modifier.size(22.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                if (onAddToPlaylist != null) {
+                    FilledTonalIconButton(
+                        onClick = {
+                            hapticManager.perform(HapticEvent.PRESS)
+                            onAddToPlaylist()
+                        },
+                        shapes = IconButtonDefaults.shapes(shape = CircleShape),
+                        modifier =
+                            Modifier
+                                .size(touchTarget)
+                                .focusedPlayerBorder(CircleShape)
+                                .navigationPopupSource()
+                                .playerControlBlend(),
+                        colors =
+                            IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = playerInactiveControlContainerColor(),
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            ),
+                    ) {
+                        Icon(
+                            MetrolistIcons.AutoMirrored.Outlined.PlaylistAdd,
+                            contentDescription = stringResource(Res.string.add_to_playlist),
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }

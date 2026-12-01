@@ -271,14 +271,18 @@ android {
         vectorDrawables.useSupportLibrary = true
 
         buildConfigField("Long", "DISCORD_APP_ID", "1447278780795064401L")
-        buildConfigField("Boolean", "UPDATER_ENABLED", "true")
+        // Fork: off, so the app never offers upstream APKs (signed with another key) as updates.
+        buildConfigField("Boolean", "UPDATER_ENABLED", "false")
         buildConfigField("String", "BUNDLED_LANGUAGE_TAGS", "\"${bundledLanguageTags.joinToString(",")}\"")
     }
 
-    val keystorePath = System.getenv("KEYSTORE_PATH") ?: ""
-    val storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
-    val keyAliasName = System.getenv("KEY_ALIAS") ?: ""
-    val keyPasswordVal = System.getenv("KEY_PASSWORD") ?: ""
+    // Fork: own release key from ~/.gradle/gradle.properties (metrolist.signing.storeFile, .storePassword,
+    // .keyAlias, optional .keyPassword); upstream's CI environment variables still work as before.
+    fun forkSigning(name: String): String? = providers.gradleProperty("metrolist.signing.$name").orNull
+    val keystorePath = forkSigning("storeFile") ?: System.getenv("KEYSTORE_PATH") ?: ""
+    val storePassword = forkSigning("storePassword") ?: System.getenv("KEYSTORE_PASSWORD") ?: ""
+    val keyAliasName = forkSigning("keyAlias") ?: System.getenv("KEY_ALIAS") ?: ""
+    val keyPasswordVal = forkSigning("keyPassword") ?: forkSigning("storePassword") ?: System.getenv("KEY_PASSWORD") ?: ""
 
     val hasReleaseSigning =
         keystorePath.isNotBlank() &&

@@ -517,6 +517,7 @@ fun PlayerScreen(
     SideEffect { onLyricsVisibleChange(uiState.isLyricsVisible) }
 
     val platform = LocalPlayerPlatform.current
+    val addToPlaylist = platform.rememberPlaylistAdder()
     val playerConnection = LocalPlayerSession.current
     val isReconnecting by playerConnection?.isReconnecting?.collectWhilePlayerActive(isPlayerContentVisible && isScreenVisible)
         ?: remember { mutableStateOf(false) }
@@ -904,7 +905,10 @@ fun PlayerScreen(
                     if (displayCutoutTopPadding > 0.dp) displayCutoutTopPadding + 4.dp else 0.dp,
                     if (isImmersive) 16.dp else 0.dp,
                 )
-            val queuePeekHeight = if (useLandscapeLayout) 0.dp else QueuePeekHeight + 16.dp + navigationBarBottomPadding
+            // Fork: the modern/vintage bottom bar is PlayerBottomBarTrim shorter (TV and classic keep upstream's size).
+            val bottomBarTrim = if (playerType == PlayerType.CLASSIC || isTv) 0.dp else PlayerBottomBarTrim
+            val queuePeekHeight =
+                if (useLandscapeLayout) 0.dp else QueuePeekHeight + 16.dp - bottomBarTrim + navigationBarBottomPadding
             val queueSheetState =
                 rememberBottomSheetState(
                     dismissedBound = 0.dp,
@@ -2371,7 +2375,7 @@ fun PlayerScreen(
                                     enter = canvasControlsEnter,
                                     exit = canvasControlsExit,
                                 ) {
-                                    Spacer(modifier = Modifier.height(QueuePeekHeight + 32.dp))
+                                    Spacer(modifier = Modifier.height(QueuePeekHeight + 32.dp - bottomBarTrim))
                                 }
                                 playerControlsTransition.AnimatedVisibility(
                                     visible = { (expanded, minimalUi) ->
@@ -2472,6 +2476,9 @@ fun PlayerScreen(
                                             onIsLyricsVisibleChange = { visible -> viewModel.setLyricsVisible(visible) },
                                             isVideoAvailable = uiState.isVideoAvailable,
                                             isListenTogetherGuest = isListenTogetherGuest,
+                                            onAddToPlaylist = {
+                                                if (displaysPlayingSong) currentSong?.toSongItem()?.let { song -> addToPlaylist(listOf(song)) }
+                                            },
                                         )
                                     }
                                 },
