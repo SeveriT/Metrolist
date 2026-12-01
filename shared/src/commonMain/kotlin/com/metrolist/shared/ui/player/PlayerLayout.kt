@@ -1688,8 +1688,12 @@ internal fun PlayerActionRow(
     onShareClick: () -> Unit,
     modifier: Modifier = Modifier,
     onAltShareClick: (() -> Unit)? = null,
+    // Fork: while lyrics are fullscreen, the lyrics-menu button becomes Next track.
+    onSkipNext: (() -> Unit)? = null,
 ) {
     if (isLyricsVisible) {
+        val skipNext = onSkipNext?.takeIf { isLyricsExpanded }
+        val nextDescription = stringResource(Res.string.next)
         val colors =
             if (LocalIsTv.current) {
                 FilledTonalToggleButtonDefaults.colors()
@@ -1759,7 +1763,7 @@ internal fun PlayerActionRow(
                 buttonGroupContent = {
                     ToggleButton(
                         checked = false,
-                        onCheckedChange = { onShowLyricsMenu() },
+                        onCheckedChange = { if (skipNext != null) skipNext() else onShowLyricsMenu() },
                         shapes = staticConnectedTrailingButtonShapes(),
                         contentPadding = PaddingValues(0.dp),
                         colors = colors,
@@ -1768,11 +1772,11 @@ internal fun PlayerActionRow(
                             Modifier
                                 .animateWidth(menuInteractionSource, 12.dp)
                                 .size(width = 48.dp, height = 40.dp)
-                                .semantics { contentDescription = moreLyricsOptionsDescription }
+                                .semantics { contentDescription = if (skipNext != null) nextDescription else moreLyricsOptionsDescription }
                                 .navigationPopupSource(),
                     ) {
                         Icon(
-                            MetrolistIcons.Default.MoreHoriz,
+                            if (skipNext != null) MetrolistIcons.Rounded.SkipNext else MetrolistIcons.Default.MoreHoriz,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                         )
@@ -1781,10 +1785,12 @@ internal fun PlayerActionRow(
                 menuContent = { menuState ->
                     DropdownMenuItem(
                         modifier = Modifier.navigationPopupSource(),
-                        leadingIcon = { Icon(MetrolistIcons.Default.MoreHoriz, contentDescription = null) },
-                        text = { Text(moreLyricsOptionsDescription) },
+                        leadingIcon = {
+                            Icon(if (skipNext != null) MetrolistIcons.Rounded.SkipNext else MetrolistIcons.Default.MoreHoriz, contentDescription = null)
+                        },
+                        text = { Text(if (skipNext != null) nextDescription else moreLyricsOptionsDescription) },
                         onClick = {
-                            onShowLyricsMenu()
+                            if (skipNext != null) skipNext() else onShowLyricsMenu()
                             menuState.dismiss()
                         },
                     )

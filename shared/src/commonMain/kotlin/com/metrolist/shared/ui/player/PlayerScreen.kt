@@ -2194,6 +2194,15 @@ fun PlayerScreen(
                                                     viewModel.setLyricsExpanded(!uiState.isLyricsExpanded)
                                                 },
                                                 onShowLyricsMenu = { showLyricsMenu = true },
+                                                onSkipNext =
+                                                    if (!isListenTogetherGuest) {
+                                                        {
+                                                            hapticManager.perform(HapticEvent.PRESS)
+                                                            viewModel.next()
+                                                        }
+                                                    } else {
+                                                        null
+                                                    },
                                                 isLiked = isLiked,
                                                 onLikeClick = {
                                                     Logger.d("Haptics", "Trigger PlayerScreen like click liked=$isLiked")
@@ -2246,7 +2255,7 @@ fun PlayerScreen(
                                 ) {
                                     Column {
                                         if (!isListenTogetherGuest) {
-                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Spacer(modifier = Modifier.height(if (bottomBarTrim > 0.dp) PlayerControlsGap else 8.dp))
 
                                             when (playerType) {
                                                 PlayerType.CLASSIC -> {
@@ -2375,7 +2384,13 @@ fun PlayerScreen(
                                     enter = canvasControlsEnter,
                                     exit = canvasControlsExit,
                                 ) {
-                                    Spacer(modifier = Modifier.height(QueuePeekHeight + 32.dp - bottomBarTrim))
+                                    Spacer(
+                                        modifier =
+                                            Modifier.height(
+                                                // Fork: leaves PlayerControlsGap between the controls and the bottom bar's buttons.
+                                                if (bottomBarTrim > 0.dp) QueuePeekHeight + PlayerControlsGap - 8.dp else QueuePeekHeight + 32.dp,
+                                            ),
+                                    )
                                 }
                                 playerControlsTransition.AnimatedVisibility(
                                     visible = { (expanded, minimalUi) ->

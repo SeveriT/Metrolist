@@ -111,20 +111,21 @@ fun PlayerConnectedButtonGroup(
                     checked = isShuffled,
                 )
             },
-            onLyricsClick?.let {
-                PlayerControlAction(
-                    icon = MetrolistIcons.Default.Lyrics,
-                    contentDescription = stringResource(Res.string.lyrics),
-                    onClick = it,
-                    checked = isLyricsActive,
-                )
-            },
+            // Fork: repeat before lyrics.
             onRepeatClick?.let {
                 PlayerControlAction(
                     icon = if (repeatMode == RepeatMode.ONE) MetrolistIcons.Rounded.RepeatOne else MetrolistIcons.Rounded.Repeat,
                     contentDescription = repeatContentDescription(repeatMode),
                     onClick = it,
                     checked = repeatMode != RepeatMode.OFF,
+                )
+            },
+            onLyricsClick?.let {
+                PlayerControlAction(
+                    icon = MetrolistIcons.Default.Lyrics,
+                    contentDescription = stringResource(Res.string.lyrics),
+                    onClick = it,
+                    checked = isLyricsActive,
                 )
             },
             onCastClick?.takeIf { !LocalIsTv.current && Settings.shared.isPlayerCastButtonVisible }?.let {
