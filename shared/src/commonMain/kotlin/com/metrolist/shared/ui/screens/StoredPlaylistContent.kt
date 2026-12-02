@@ -209,8 +209,8 @@ fun StoredPlaylistContent(
     var pendingRemoval by remember(id) { mutableStateOf<Set<String>?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     val metadataRevision by SongMetadataState.revision.collectAsState()
-    val listeningTimes = if (playlistSort == PlaylistSongSort.LISTENING_TIME) SongMetadataState.listeningTimes else emptyMap()
-    val likedSongRecency = SongLikeState.likedSongRecency
+    val listeningTimes = SongMetadataState.listeningTimes(playlistSort == PlaylistSongSort.LISTENING_TIME)
+    val likedSongRecency by SongLikeState.likedSongRecency.collectAsState()
     val cachedCustomOrder =
         remember(isCachedCollection, Settings.shared.cachedSongsCustomOrder) {
             if (isCachedCollection) Settings.shared.cachedSongsOrder() else emptyList()
@@ -312,7 +312,7 @@ fun StoredPlaylistContent(
                             ?.sortedForLikedPlaylist(
                                 playlistSort,
                                 playlistSortDirection,
-                                SongLikeState.likedSongRecency,
+                                SongLikeState.likedSongRecency.value,
                                 listeningTimes,
                             ) ?: return@launch
                     } else {
@@ -372,7 +372,7 @@ fun StoredPlaylistContent(
         onSearchQueryChange = { query = it },
         onTrackLongClick = { song ->
             if (!reorderMode) {
-                selection.begin(song.id)
+                selection.selectRange(song.id, displayedSongs.map { it.id })
             }
         },
         selectionActive = selection.active,

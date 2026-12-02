@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.metrolist.shared.constants.QueuePeekHeight
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.add_to_playlist
+import com.metrolist.shared.generated.resources.collapse
 import com.metrolist.shared.generated.resources.hours
 import com.metrolist.shared.generated.resources.hours_and_minutes
 import com.metrolist.shared.generated.resources.less_than_one_minute
@@ -61,6 +62,7 @@ import com.metrolist.shared.generated.resources.volume
 import com.metrolist.shared.model.RepeatMode
 import com.metrolist.shared.playback.LocalPlayerSession
 import com.metrolist.shared.playback.SleepTimerState
+import com.metrolist.shared.settings.PlayerBottomButton
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.PlayerConnectedButtonGroup
 import com.metrolist.shared.ui.components.focusOutline
@@ -82,8 +84,8 @@ internal fun Modifier.focusedPlayerBorder(
     borderWidth: Dp = 3.dp,
 ): Modifier = focusOutline(shape, color, borderWidth)
 
-/** Fork: how much shorter the phone player's collapsed bottom bar is than upstream's. */
-internal val PlayerBottomBarTrim = 20.dp
+/** Fork: how much shorter the phone player's regular collapsed bottom bar is than upstream's (16 dp top space -> 4 dp). */
+internal val PlayerBottomBarTrim = 12.dp
 
 /** Fork: equal space above (below the seek bar) and below (above the bottom bar) the play/skip row. */
 internal val PlayerControlsGap = 14.dp
@@ -107,11 +109,21 @@ internal fun PlayerBottomControls(
     isFullscreen: Boolean = false,
     onDeviceConnectClick: (() -> Unit)? = null,
     isDeviceConnectActive: Boolean = false,
+    onCastClick: (() -> Unit)? = null,
+    isCasting: Boolean = false,
+    onVideoClick: (() -> Unit)? = null,
+    isVideoActive: Boolean = false,
+    isVideoEnabled: Boolean = true,
+    onCollapse: (() -> Unit)? = null,
+    showSleepTimerButton: Boolean = true,
+    // Drops the space kept for a drag handle that only TV draws.
+    compactHandleSpace: Boolean = false,
     modifier: Modifier = Modifier,
     isListenTogetherGuest: Boolean = false,
     controlHeight: Dp = QueuePeekHeight,
     touchTarget: Dp = 40.dp,
     showQueueHandle: Boolean = true,
+    buttonOrder: List<PlayerBottomButton>? = null,
     onAddToPlaylist: (() -> Unit)? = null,
 ) {
     val hapticManager = rememberMetrolistHaptics()
@@ -152,8 +164,8 @@ internal fun PlayerBottomControls(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
             } else {
-                // Fork: tighter gap above the phone player's bottom row (was 24 dp, see PlayerBottomBarTrim).
-                Spacer(modifier = Modifier.height(24.dp - PlayerBottomBarTrim))
+                // Fork: the regular (non-compact) phone bar is PlayerBottomBarTrim shorter at the top.
+                Spacer(modifier = Modifier.height(if (compactHandleSpace) 8.dp else 16.dp - PlayerBottomBarTrim))
             }
         }
         Row(
@@ -163,65 +175,102 @@ internal fun PlayerBottomControls(
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = if (onCollapse != null) Arrangement.spacedBy(8.dp) else Arrangement.SpaceBetween,
         ) {
-            PlayerConnectedButtonGroup(
-                onQueueClick = onOpenQueue,
-                onLyricsClick = {
-                    Logger.d("Haptics", "Trigger PlayerScreen lyrics button click")
-                    hapticManager.toggle(!isLyricsVisible)
-                    onIsLyricsVisibleChange(!isLyricsVisible)
-                },
-                isLyricsActive = isLyricsVisible,
-                isQueueActive = false,
-                modifier = Modifier.weight(1f, fill = false),
-                compact = false,
-                volume = volume,
-                onVolumeChange = { newVolume -> playerConnection?.setVolume(newVolume) },
-                onShuffleClick =
-                    onToggleShuffle?.takeUnless { isListenTogetherGuest }?.let { toggleShuffle ->
-                        {
-                            Logger.d("Haptics", "Trigger PlayerScreen shuffle button click")
-                            hapticManager.toggle(!isShuffleOn)
-                            toggleShuffle()
-                        }
+            if (onCollapse != null) {
+                FilledTonalIconButton(
+                    onClick = {
+                        hapticManager.perform(HapticEvent.PRESS)
+                        onCollapse()
                     },
-                isShuffled = isShuffleOn,
-                onRepeatClick =
-                    if (!isListenTogetherGuest) {
-                        {
-                            Logger.d("Haptics", "Trigger PlayerScreen repeat button click")
-                            hapticManager.perform(HapticEvent.PRESS)
-                            onToggleRepeat()
-                        }
-                    } else {
-                        null
+                    shapes = IconButtonDefaults.shapes(shape = CircleShape),
+                    modifier =
+                        Modifier
+                            .size(touchTarget)
+                            .focusedPlayerBorder(CircleShape)
+                            .playerControlBlend(),
+                    colors =
+                        IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = playerInactiveControlContainerColor(),
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                ) {
+                    Icon(
+                        MetrolistIcons.Outlined.KeyboardArrowDown,
+                        contentDescription = stringResource(Res.string.collapse),
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
+
+            // With a leading collapse button the group sits centered between the two side buttons.
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = if (onCollapse != null) Alignment.Center else Alignment.CenterStart,
+            ) {
+                PlayerConnectedButtonGroup(
+                    onQueueClick = onOpenQueue,
+                    onLyricsClick = {
+                        Logger.d("Haptics", "Trigger PlayerScreen lyrics button click")
+                        hapticManager.toggle(!isLyricsVisible)
+                        onIsLyricsVisibleChange(!isLyricsVisible)
                     },
-                repeatMode =
-                    when (repeatMode) {
-                        1 -> RepeatMode.ONE
-                        2 -> RepeatMode.ALL
-                        else -> RepeatMode.OFF
-                    },
-                onSleepTimerClick =
-                    if (!isListenTogetherGuest) {
-                        {
-                            hapticManager.perform(HapticEvent.PRESS)
-                            onShowSleepTimer()
-                        }
-                    } else {
-                        null
-                    },
-                isSleepTimerActive = sleepTimerState.isActive,
-                sleepTimerDisplay =
-                    sleepTimerState.remainingMs
-                        ?.takeIf { sleepTimerState.isActive }
-                        ?.let(::formatSleepTimerRemaining),
-                sleepTimerContentDescription = sleepTimerContentDescription(sleepTimerState),
-                onDeviceConnectClick = onDeviceConnectClick,
-                isDeviceConnectActive = isDeviceConnectActive,
-                touchTarget = touchTarget,
-            )
+                    isLyricsActive = isLyricsVisible,
+                    isQueueActive = false,
+                    compact = false,
+                    volume = volume,
+                    onVolumeChange = { newVolume -> playerConnection?.setVolume(newVolume) },
+                    onShuffleClick =
+                        onToggleShuffle?.takeUnless { isListenTogetherGuest }?.let { toggleShuffle ->
+                            {
+                                Logger.d("Haptics", "Trigger PlayerScreen shuffle button click")
+                                hapticManager.toggle(!isShuffleOn)
+                                toggleShuffle()
+                            }
+                        },
+                    isShuffled = isShuffleOn,
+                    onRepeatClick =
+                        if (!isListenTogetherGuest) {
+                            {
+                                Logger.d("Haptics", "Trigger PlayerScreen repeat button click")
+                                hapticManager.perform(HapticEvent.PRESS)
+                                onToggleRepeat()
+                            }
+                        } else {
+                            null
+                        },
+                    repeatMode =
+                        when (repeatMode) {
+                            1 -> RepeatMode.ONE
+                            2 -> RepeatMode.ALL
+                            else -> RepeatMode.OFF
+                        },
+                    onSleepTimerClick =
+                        if (showSleepTimerButton && !isListenTogetherGuest) {
+                            {
+                                hapticManager.perform(HapticEvent.PRESS)
+                                onShowSleepTimer()
+                            }
+                        } else {
+                            null
+                        },
+                    isSleepTimerActive = sleepTimerState.isActive,
+                    sleepTimerDisplay =
+                        sleepTimerState.remainingMs
+                            ?.takeIf { sleepTimerState.isActive }
+                            ?.let(::formatSleepTimerRemaining),
+                    sleepTimerContentDescription = sleepTimerContentDescription(sleepTimerState),
+                    onDeviceConnectClick = onDeviceConnectClick,
+                    isDeviceConnectActive = isDeviceConnectActive,
+                    onCastClick = onCastClick,
+                    isCasting = isCasting,
+                    onVideoClick = onVideoClick,
+                    isVideoActive = isVideoActive,
+                    isVideoEnabled = isVideoEnabled,
+                    touchTarget = touchTarget,
+                    buttonOrder = buttonOrder,
+                )
+            }
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -243,9 +292,9 @@ internal fun PlayerBottomControls(
                         Icon(
                             imageVector =
                                 if (volume > 0.01f) {
-                                    MetrolistIcons.AutoMirrored.Filled.VolumeOff
-                                } else {
                                     MetrolistIcons.AutoMirrored.Filled.VolumeUp
+                                } else {
+                                    MetrolistIcons.AutoMirrored.Filled.VolumeOff
                                 },
                             contentDescription = stringResource(if (volume > 0.01f) Res.string.mute else Res.string.unmute),
                             modifier = Modifier.size(22.dp),

@@ -168,6 +168,7 @@ import com.metrolist.shared.ui.components.lyrics.contextLyricsText
 import com.metrolist.shared.ui.components.lyrics.rememberCaptionLyricsPositionState
 import com.metrolist.shared.ui.components.lyrics.resolveLyricsTextColor
 import com.metrolist.shared.ui.components.playbackMarquee
+import com.metrolist.shared.ui.components.playerBottomButtonOrder
 import com.metrolist.shared.ui.components.playerControlBlend
 import com.metrolist.shared.ui.components.rememberTrackMarquee
 import com.metrolist.shared.ui.components.vintageOnButtonColor
@@ -215,7 +216,7 @@ internal fun TabletPlayerContent(
     onShowPlayerMenu: () -> Unit,
     onIsLyricsVisibleChange: (Boolean) -> Unit,
     onShareSong: () -> Unit,
-    onAltShareSong: (() -> Unit)? = null,
+    onAltShareSong: ((onCopied: () -> Unit) -> Unit)? = null,
     onToggleLike: () -> Unit,
     isListenTogetherGuest: Boolean,
     artworkSwipeEnabled: Boolean,
@@ -625,6 +626,7 @@ internal fun TabletPlayerContent(
                         isListenTogetherGuest = isListenTogetherGuest,
                         controlHeight = if (compactHeight) 48.dp else 56.dp,
                         touchTarget = if (compactWidth) 40.dp else 48.dp,
+                        buttonOrder = playerBottomButtonOrder(isTv),
                     )
                 }
             }
@@ -861,7 +863,7 @@ internal fun LandscapePlayerContent(
     onShowPlayerMenu: () -> Unit,
     onIsLyricsVisibleChange: (Boolean) -> Unit,
     onShareSong: () -> Unit,
-    onAltShareSong: (() -> Unit)? = null,
+    onAltShareSong: ((onCopied: () -> Unit) -> Unit)? = null,
     onToggleLike: () -> Unit,
     isListenTogetherGuest: Boolean,
     artworkSwipeEnabled: Boolean,
@@ -1059,6 +1061,7 @@ internal fun LandscapePlayerContent(
                                     ?.let(::formatSleepTimerRemaining),
                             sleepTimerContentDescription = sleepTimerContentDescription(sleepTimerState),
                             touchTarget = if (compactHeight) 36.dp else 40.dp,
+                            buttonOrder = playerBottomButtonOrder(isTv),
                         )
 
                         overflowButton()
@@ -1609,7 +1612,7 @@ private fun PlayerActionButtons(
     onShareSong: () -> Unit,
     onToggleLike: () -> Unit,
     onShowLyricsMenu: () -> Unit,
-    onAltShareSong: (() -> Unit)? = null,
+    onAltShareSong: ((onCopied: () -> Unit) -> Unit)? = null,
 ) {
     val hapticManager = rememberMetrolistHaptics()
 
@@ -1639,10 +1642,13 @@ private fun PlayerActionButtons(
                     hapticManager.perform(HapticEvent.PRESS)
                     onShareSong()
                 },
-                onAltShareClick = {
-                    hapticManager.perform(HapticEvent.PRESS)
-                    (onAltShareSong ?: onShareSong).invoke()
-                },
+                onAltShareClick =
+                    onAltShareSong?.let { copySongLink ->
+                        { onCopied ->
+                            hapticManager.perform(HapticEvent.PRESS)
+                            copySongLink(onCopied)
+                        }
+                    },
                 groupHeight = 40.dp,
                 buttonWidth = 48.dp,
                 iconSize = 20.dp,
@@ -1687,7 +1693,7 @@ internal fun PlayerActionRow(
     onLikeClick: () -> Unit,
     onShareClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onAltShareClick: (() -> Unit)? = null,
+    onAltShareClick: ((onCopied: () -> Unit) -> Unit)? = null,
     // Fork: while lyrics are fullscreen, the lyrics-menu button becomes Next track.
     onSkipNext: (() -> Unit)? = null,
 ) {

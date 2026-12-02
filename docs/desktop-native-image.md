@@ -19,6 +19,8 @@ Windows ARM64 and macOS Intel keep their JVM packages, as do Linux ARM64 and mac
 
 Crash reporting follows the JVM build. `SentryManager` treats the native image as a packaged application, the image bundles `sentry-debug-meta.properties`, and the strict smoke initializes Sentry, checks the bundle ID and serializes an event through an in-memory transport. On Windows it also reads the registry through the JNA calls the update manager handoff uses. The native path validates Windows launcher/helper/DLL architecture and helper checksums. Linux packages require ELF64 libraries and executables with the target machine type. macOS packages require ARM64 Mach-O libraries and executables, including loose sidecars under `Contents/Resources`.
 
+Linux's PipeWire output uses the existing JNA binding path. Linux reachability metadata registers the library proxy and concrete process, state and drain callbacks. It also registers absent-library resource probes so a host without libpipewire can reach Java Sound fallback under strict missing-registration checks. No libpipewire or SPA library is bundled. Verify playback and fallback in both JVM and native AppImages; startup smoke alone does not exercise this sink.
+
 ### Build locally
 
 Prepare with the opt-in Gradle init script. This adds native entry points only for that invocation, exports original dependency jars and copies the existing platform sidecars. ProGuard output remains unsuitable for this build because it removes OkHttp's build feature. Use the lane wrapper on this machine.
@@ -63,6 +65,8 @@ A headless Linux GraalVM 25.0.4 JVM reproduction used JDK 25's macOS `CFontConfi
 All files under `Contents/MacOS` must be ARM64 Mach-O code. Packaging adds `@executable_path/.` to the launcher's rpaths for the JDK's `@rpath` install names before signing. It signs nested libraries and sidecars first, then the executable and bundle, and runs `codesign --verify --deep --strict`. The plist retains the JVM app's local-network declarations and both `metrolist` and `metrolist-auth` URL schemes and enables high-resolution rendering.
 
 ### CI, metadata and caches
+
+Native Image input preparation uses the same [minimal FFmpeg JAR](desktop.md#native-packages) as JVM CI packages. The desktop FFmpeg action restores it from Actions cache or builds it with the ABI, component and JNI probes, then exports `METROLIST_FFMPEG_JAR` before Gradle. The JAR preserves JNI resource paths and metadata, shared-library sonames and the public symbols imported by JNI. Main and tag builds can restore main's caches; PR-written caches remain scoped to that PR. Source builds outside CI use Bytedeco FFmpeg. See [FFmpeg cache](build-performance.md#ffmpeg-cache), then check native playback on the target platform.
 
 Run `build-desktop-native.yml` manually with one target. Linux x64 and Windows x64 use Blacksmith 8-vCPU runners for builder memory, rather than adding CPUs to existing JVM jobs. Linux ARM64 also uses 8; macOS ARM64 uses the existing 6-vCPU Apple Silicon tier. All four targets run without repository enable variables. The reusable workflow also accepts push callers, including release tags, and rejects pull requests and schedules. Each build runs on its target OS and architecture. The [nightly workflow](releasing.md#nightly-prereleases) builds Linux x64 and Windows x64 after eligible main pushes. Check actual hosted time before adding more push targets or scheduling builds.
 
