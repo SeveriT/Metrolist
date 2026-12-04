@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.metrolist.shared.settings.Settings
@@ -125,6 +126,7 @@ fun PlaybackProgressSlider(
                 onValueChangeFinished = onValueChangeFinished,
                 colors = colors,
                 interactionSource = interactionSource,
+                thumb = { StockThumb(interactionSource, colors, enabled) },
                 track = bufferedTrack,
             )
         }
@@ -159,6 +161,7 @@ fun PlaybackProgressSlider(
                 onValueChangeFinished = onValueChangeFinished,
                 colors = colors,
                 interactionSource = interactionSource,
+                thumb = { StockThumb(interactionSource, colors, enabled) },
             )
         }
         return
@@ -312,6 +315,23 @@ private fun BufferedStockTrack(
             },
         enabled = enabled,
         colors = colors,
+    )
+}
+
+/** Fork: the stock slider's handle is 38 dp tall instead of Material's 44 dp. */
+private val StockThumbSize = DpSize(4.dp, 38.dp)
+
+@Composable
+private fun StockThumb(
+    interactionSource: MutableInteractionSource,
+    colors: SliderColors,
+    enabled: Boolean,
+) {
+    SliderDefaults.Thumb(
+        interactionSource = interactionSource,
+        colors = colors,
+        enabled = enabled,
+        thumbSize = StockThumbSize,
     )
 }
 
