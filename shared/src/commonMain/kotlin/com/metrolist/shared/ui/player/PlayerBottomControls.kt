@@ -62,7 +62,6 @@ import com.metrolist.shared.generated.resources.volume
 import com.metrolist.shared.model.RepeatMode
 import com.metrolist.shared.playback.LocalPlayerSession
 import com.metrolist.shared.playback.SleepTimerState
-import com.metrolist.shared.settings.PlayerBottomButton
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.PlayerConnectedButtonGroup
 import com.metrolist.shared.ui.components.focusOutline
@@ -123,7 +122,6 @@ internal fun PlayerBottomControls(
     controlHeight: Dp = QueuePeekHeight,
     touchTarget: Dp = 40.dp,
     showQueueHandle: Boolean = true,
-    buttonOrder: List<PlayerBottomButton>? = null,
     onAddToPlaylist: (() -> Unit)? = null,
 ) {
     val hapticManager = rememberMetrolistHaptics()
@@ -268,7 +266,6 @@ internal fun PlayerBottomControls(
                     isVideoActive = isVideoActive,
                     isVideoEnabled = isVideoEnabled,
                     touchTarget = touchTarget,
-                    buttonOrder = buttonOrder,
                 )
             }
 

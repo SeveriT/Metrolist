@@ -36,6 +36,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Rating
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
@@ -46,6 +47,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
+import androidx.media3.session.SizeLimitedBitmapLoader
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.FutureCallback
 import com.google.common.util.concurrent.Futures
@@ -438,6 +440,7 @@ class MusicService :
     internal fun setQueueTitleFromRemote(title: String?) = queueCoordinator.setTitle(title)
 
     val queueChips: StateFlow<List<RadioQueueChip>> get() = queueCoordinator.queueChips
+    val playlistPageState: StateFlow<PlaylistPage?> get() = queueCoordinator.playlistPageState
     private lateinit var videoMode: AndroidVideoModeController
     val isVideoModeActive: StateFlow<Boolean> get() = videoMode.isVideoModeActive
     val isVideoModeResolving: StateFlow<Boolean> get() = videoMode.isVideoModeResolving
@@ -1230,16 +1233,17 @@ class MusicService :
                 snapshotFlow { Settings.shared.enableDiscordIntegration },
                 player.isPlaying,
                 listeningHistory.reportingEnabled,
-            ) { enabled, playing, reporting -> enabled && playing && reporting }
+                castManager.state,
+            ) { enabled, playing, reporting, cast -> Triple(enabled, if (cast.isConnected) cast.isPlaying else playing, reporting) }
                 .distinctUntilChanged()
-                .collectLatest { enabled ->
-                    if (!enabled) {
-                        DiscordRpcManager.clear()
+                .collectLatest { (enabled, playing, reporting) ->
+                    syncDiscordState()
+                    if (!enabled || !playing || !reporting) {
                         return@collectLatest
                     }
                     while (isActive) {
-                        syncDiscordState()
                         delay(30_000.milliseconds)
+                        syncDiscordState()
                     }
                 }
         }
@@ -1254,7 +1258,17 @@ class MusicService :
         )
     }
 
+    @SuppressLint("DiscouragedApi")
     private fun setupMediaSession() {
+        val platformBitmapLimit = MediaSession.getBitmapDimensionLimit(this)
+        // Some ROMs use this integer instead of Media3's dimension resource and recycle oversized artwork.
+        val romBitmapLimitId = resources.getIdentifier("config_maxBitmapSizePx", "integer", "android")
+        val bitmapLimit =
+            if (romBitmapLimitId == 0) {
+                platformBitmapLimit
+            } else {
+                resources.getInteger(romBitmapLimitId).takeIf { it > 0 }?.coerceAtMost(platformBitmapLimit) ?: platformBitmapLimit
+            }
         val sessionActivityPendingIntent =
             PendingIntent.getActivity(
                 this,
@@ -1269,7 +1283,16 @@ class MusicService :
         mediaSession =
             MediaLibrarySession
                 .Builder(this, media3Player!!, AutomotiveSessionCallback())
-                .setCommandButtonsForMediaItems(
+                .setBitmapLoader(
+                    SizeLimitedBitmapLoader(
+                        DataSourceBitmapLoader
+                            .Builder(this)
+                            .setMaximumOutputDimension(bitmapLimit * 2 - 1)
+                            .build(),
+                        bitmapLimit,
+                        false,
+                    ),
+                ).setCommandButtonsForMediaItems(
                     listOf(
                         CommandButton
                             .Builder(CommandButton.ICON_QUEUE_ADD)
@@ -3968,7 +3991,7 @@ class MusicService :
     }
 
     private fun syncDiscordState() {
-        if (!externalReportingEnabled || !Settings.shared.enableDiscordIntegration || !player.isPlaying.value) {
+        if (!externalReportingEnabled || !Settings.shared.enableDiscordIntegration) {
             DiscordRpcManager.clear()
             return
         }
@@ -3978,14 +4001,15 @@ class MusicService :
                 DiscordRpcManager.clear()
                 return
             }
-        val isPlaying = player.isPlaying.value
+        val cast = castManager.state.value.takeIf { it.isConnected }
+        val isPlaying = cast?.isPlaying ?: player.isPlaying.value
 
         val timestamps =
             discordPlaybackTimestamps(
                 now = System.currentTimeMillis(),
-                positionMs = player.currentPosition.value,
-                durationMs = player.duration.value,
-                speed = player.playbackSpeed(),
+                positionMs = cast?.positionMs ?: player.currentPosition.value,
+                durationMs = cast?.durationMs ?: player.duration.value,
+                speed = if (cast != null) 1f else player.playbackSpeed(),
                 playing = isPlaying,
             )
 
