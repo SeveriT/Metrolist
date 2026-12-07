@@ -542,6 +542,9 @@ class Settings(
     var globalLyricsOffsetMs by preference(GlobalLyricsOffsetMsKey, 0)
     var lyricsAnimationStyle by preference("Apple")
     var lyricsTextSize by preference(36f)
+
+    // Fork: size of lyrics without line timing (plain text); synced lyrics use lyricsTextSize.
+    var plainLyricsTextSize by preference(16f)
     var lyricsLineSpacing by preference(1.3f)
     var lyricsPlusLighter by preference(LyricsPlusLighterKey, true)
     var lyricsNeutralColor by preference(LyricsNeutralColorKey, false)

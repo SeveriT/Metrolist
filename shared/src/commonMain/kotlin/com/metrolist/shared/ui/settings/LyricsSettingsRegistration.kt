@@ -179,6 +179,16 @@ internal fun SettingsUiRegistryBuilder.registerLyricsSettings(host: SharedSettin
                 range = LyricsTextSizeRange,
                 steps = 29,
             ) { settings.lyricsTextSize = it.roundToInt().toFloat() }
+            // Fork: lyrics without line timing have their own size.
+            inlineSlider(
+                id = "plainLyricsTextSize",
+                title = stringResource(Res.string.plain_lyrics_text_size),
+                valueLabel = settings.plainLyricsTextSize.roundToInt().toString(),
+                value = settings.plainLyricsTextSize,
+                defaultValue = settings.defaultValue(settings::plainLyricsTextSize),
+                range = LyricsTextSizeRange,
+                steps = 29,
+            ) { settings.plainLyricsTextSize = it.roundToInt().toFloat() }
             switch(
                 id = "lyricsAlwaysShowBackgroundLines",
                 title = stringResource(Res.string.lyrics_always_show_background_lines),

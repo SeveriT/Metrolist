@@ -1176,7 +1176,7 @@ fun LyricsView(
                 Modifier
                     .fillMaxSize()
                     .clipToBounds()
-                    .lyricsTextSizePinch(!isSelectionMode && lyrics.isNotEmpty()),
+                    .lyricsTextSizePinch(!isSelectionMode && lyrics.isNotEmpty(), plain = !isLrcSynced),
             contentAlignment = Alignment.Center,
         ) {
             when {
@@ -1248,6 +1248,10 @@ fun LyricsView(
                                     Text(
                                         text = displayText,
                                         color = textColor,
+                                        // Fork: its own size setting (Settings > Lyrics > Unsynced lyrics text size).
+                                        fontSize = (Settings.shared.plainLyricsTextSize * textSizeMultiplier).sp,
+                                        lineHeight =
+                                            (Settings.shared.plainLyricsTextSize * textSizeMultiplier * Settings.shared.lyricsLineSpacing).sp,
                                         modifier =
                                             Modifier
                                                 .fillMaxWidth()
@@ -1798,20 +1802,28 @@ private fun formatWrittenByText(
     }
 }
 
-private fun Modifier.lyricsTextSizePinch(enabled: Boolean): Modifier =
-    pointerInput(enabled) {
+// Fork: [plain] lyrics (no line timing) pinch their own size setting.
+private fun Modifier.lyricsTextSizePinch(
+    enabled: Boolean,
+    plain: Boolean = false,
+): Modifier =
+    pointerInput(enabled, plain) {
         if (!enabled) return@pointerInput
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             var pinching = false
-            var textSize = Settings.shared.lyricsTextSize
+            var textSize = if (plain) Settings.shared.plainLyricsTextSize else Settings.shared.lyricsTextSize
             do {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 if (event.changes.count { it.pressed } >= 2) {
                     pinching = true
                     textSize = zoomedLyricsTextSize(textSize, event.calculateZoom())
                     val rounded = textSize.roundToInt().toFloat()
-                    if (rounded != Settings.shared.lyricsTextSize) Settings.shared.lyricsTextSize = rounded
+                    if (plain) {
+                        if (rounded != Settings.shared.plainLyricsTextSize) Settings.shared.plainLyricsTextSize = rounded
+                    } else if (rounded != Settings.shared.lyricsTextSize) {
+                        Settings.shared.lyricsTextSize = rounded
+                    }
                 }
                 if (pinching) event.changes.forEach { it.consume() }
             } while (event.changes.any { it.pressed })
