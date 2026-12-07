@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/fork-icon.png" alt="App icon" width="160" height="160" /></p>
+
 # Metrolist (SeveriT's fork)
 
 A personal fork of [Metrolist](https://github.com/MetrolistGroup/Metrolist), the Material Design YouTube Music client, with a few player and navigation tweaks. It is kept in sync with upstream, so it has all of Metrolist's features too.
