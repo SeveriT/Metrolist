@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Fork: the default launcher icon is the 3D music note with a long shadow. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/app_icon_original_background" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground" />
-    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+    <background android:drawable="@drawable/app_icon_note_background" />
+    <foreground android:drawable="@drawable/app_icon_note_foreground" />
+    <monochrome android:drawable="@drawable/app_icon_note_monochrome" />
 </adaptive-icon>
