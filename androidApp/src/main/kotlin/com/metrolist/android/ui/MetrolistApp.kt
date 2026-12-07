@@ -835,9 +835,12 @@ fun MetrolistApp(
         val captionHeight = WindowInsets.captionBar.getTop(LocalDensity.current)
         val statusBarHeight = WindowInsets.statusBars.getTop(LocalDensity.current)
         val hasDesktopCaption = shouldUseDesktopCaption(Build.VERSION.SDK_INT, captionHeight, useDesktopLayout, statusBarHeight)
+        val isImeVisible = WindowInsets.ime.asPaddingValues().calculateBottomPadding() > 0.dp
+        // Fork: the bar also stays while browsing music (albums, artists, playlists, search results…), so getting
+        // back to Home, Library or Search doesn't take several back swipes. Search results hide it only while typing.
         val shouldShowNavigationBar =
-            (useDesktopUi || currentRoute in topLevelRoutes) &&
-                !(currentRoute == Screen.Search && searchResultsVisible)
+            (useDesktopUi || currentRoute in topLevelRoutes || currentRoute.keepsNavigationBar()) &&
+                !(currentRoute == Screen.Search && searchResultsVisible && isImeVisible)
         val usesDirectionalNavigation = isAndroidTv || isAutomotive
         val navigationSuiteType = adaptiveLayout.navigationSuiteType
         val useNavigationRail = !navigationSuiteType.isNavigationBar
@@ -845,7 +848,6 @@ fun MetrolistApp(
         val useFloatingNavBar =
             Settings.shared.floatingNavBar && !useDesktopUi && !usesDirectionalNavigation &&
                 navigationSuiteType.isNavigationBar
-        val isImeVisible = WindowInsets.ime.asPaddingValues().calculateBottomPadding() > 0.dp
         val shouldHideMiniPlayerForIme = adaptiveLayout.heightBreakpoint == AdaptiveHeightBreakpoint.COMPACT && isImeVisible
         val shouldShowMiniPlayer = hasMedia
         val immersiveContent = remember { mutableStateOf(false) }
@@ -2116,6 +2118,27 @@ fun MetrolistApp(
         }
     }
 }
+
+/** Fork: browsing screens that keep the bottom navigation bar on phones (tools and settings still hide it). */
+private fun Any?.keepsNavigationBar(): Boolean =
+    when (this) {
+        is Screen.Album,
+        is Screen.Artist,
+        is Screen.AboutArtist,
+        is Screen.Playlist,
+        is Screen.AutoPlaylist,
+        is Screen.Podcast,
+        is Screen.HomeSection,
+        is Screen.Browse,
+        is Screen.History,
+        is Screen.Downloads,
+        is Screen.Statistics,
+        is Screen.StatisticsDetail,
+        is Screen.RecognitionHistory,
+        -> true
+
+        else -> false
+    }
 
 @Composable
 private fun ListenTogetherPlaybackRequestHandler(playerConnection: PlayerConnection) {
