@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.metrolist.shared.constants.QueuePeekHeight
+import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.add_to_playlist
 import com.metrolist.shared.generated.resources.collapse
@@ -73,8 +74,10 @@ import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.navigation.navigationPopupSource
 import com.metrolist.shared.utils.Logger
+import kotlinx.coroutines.flow.flowOf
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import org.koin.mp.KoinPlatform
 
 @Composable
 internal fun Modifier.focusedPlayerBorder(
@@ -123,6 +126,7 @@ internal fun PlayerBottomControls(
     touchTarget: Dp = 40.dp,
     showQueueHandle: Boolean = true,
     onAddToPlaylist: (() -> Unit)? = null,
+    isInPlaylist: Boolean = false,
 ) {
     val hapticManager = rememberMetrolistHaptics()
     val playerConnection = LocalPlayerSession.current
@@ -301,30 +305,11 @@ internal fun PlayerBottomControls(
                 }
 
                 if (onAddToPlaylist != null) {
-                    FilledTonalIconButton(
-                        onClick = {
-                            hapticManager.perform(HapticEvent.PRESS)
-                            onAddToPlaylist()
-                        },
-                        shapes = IconButtonDefaults.shapes(shape = CircleShape),
-                        modifier =
-                            Modifier
-                                .size(touchTarget)
-                                .focusedPlayerBorder(CircleShape)
-                                .navigationPopupSource()
-                                .playerControlBlend(),
-                        colors =
-                            IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = playerInactiveControlContainerColor(),
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            ),
-                    ) {
-                        Icon(
-                            MetrolistIcons.AutoMirrored.Outlined.PlaylistAdd,
-                            contentDescription = stringResource(Res.string.add_to_playlist),
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
+                    AddToPlaylistButton(
+                        isInPlaylist = isInPlaylist,
+                        onClick = onAddToPlaylist,
+                        size = touchTarget,
+                    )
                 }
 
                 FilledTonalIconButton(
@@ -354,6 +339,60 @@ internal fun PlayerBottomControls(
             }
         }
     }
+}
+
+/**
+ * Fork: the player's Add to playlist button. It fills with the accent colour and shows a check while the
+ * song is already in one of the user's own playlists.
+ */
+@Composable
+internal fun AddToPlaylistButton(
+    isInPlaylist: Boolean,
+    onClick: () -> Unit,
+    size: Dp,
+    iconSize: Dp = 24.dp,
+) {
+    val hapticManager = rememberMetrolistHaptics()
+    FilledTonalIconButton(
+        onClick = {
+            hapticManager.perform(HapticEvent.PRESS)
+            onClick()
+        },
+        shapes = IconButtonDefaults.shapes(shape = CircleShape),
+        modifier =
+            Modifier
+                .size(size)
+                .focusedPlayerBorder(CircleShape)
+                .navigationPopupSource()
+                .playerControlBlend(),
+        colors =
+            IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor =
+                    if (isInPlaylist) MaterialTheme.colorScheme.primary else playerInactiveControlContainerColor(),
+                contentColor =
+                    if (isInPlaylist) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+            ),
+    ) {
+        Icon(
+            if (isInPlaylist) {
+                MetrolistIcons.AutoMirrored.Outlined.PlaylistAddCheck
+            } else {
+                MetrolistIcons.AutoMirrored.Outlined.PlaylistAdd
+            },
+            contentDescription = stringResource(Res.string.add_to_playlist),
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+/** Fork: whether the song is in any of the user's own playlists; updates as songs are added or removed. */
+@Composable
+internal fun rememberSongInOwnPlaylists(songId: String?): Boolean {
+    val inPlaylist =
+        remember(songId) {
+            songId?.let { KoinPlatform.getKoin().get<MusicDatabase>().dao().songInOwnPlaylists(it) } ?: flowOf(false)
+        }
+    return inPlaylist.collectAsState(initial = false).value
 }
 
 internal fun shouldShowVideoButton(

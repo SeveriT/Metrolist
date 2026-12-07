@@ -70,7 +70,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
@@ -90,9 +92,12 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -187,8 +192,8 @@ import com.metrolist.shared.ui.tv.tvFocusHighlight
 import com.metrolist.shared.ui.utils.verticalScrollWithDrag
 import com.metrolist.shared.utils.Logger
 import com.metrolist.shared.viewmodels.PlayerViewModel
-import org.jetbrains.compose.resources.stringResource
 import kotlin.math.max
+import org.jetbrains.compose.resources.stringResource
 
 // Header, metadata, actions, playback controls, fixed bottom row and outer padding.
 private val TabletPlayerChromeHeight = 574.dp
@@ -242,6 +247,8 @@ internal fun TabletPlayerContent(
     isVideoModeResolving: Boolean,
     usesFullscreenThumbnail: Boolean = false,
     usesCanvasThumbnail: Boolean = false,
+    onAddToPlaylist: (() -> Unit)? = null,
+    isInPlaylist: Boolean = false,
 ) {
     val repeatMode = uiState.repeatMode
     val isShuffleOn = uiState.isShuffleOn
@@ -652,6 +659,8 @@ internal fun TabletPlayerContent(
                         isListenTogetherGuest = isListenTogetherGuest,
                         controlHeight = if (compactHeight) 48.dp else 56.dp,
                         touchTarget = if (compactWidth) 40.dp else 48.dp,
+                        onAddToPlaylist = onAddToPlaylist,
+                        isInPlaylist = isInPlaylist,
                     )
                 }
             }
@@ -932,6 +941,8 @@ internal fun LandscapePlayerContent(
     isVideoModeResolving: Boolean = false,
     usesFullscreenThumbnail: Boolean = false,
     usesCanvasThumbnail: Boolean = false,
+    onAddToPlaylist: (() -> Unit)? = null,
+    isInPlaylist: Boolean = false,
 ) {
     val repeatMode = uiState.repeatMode
     val isShuffleOn = uiState.isShuffleOn
@@ -1116,7 +1127,21 @@ internal fun LandscapePlayerContent(
                             touchTarget = if (compactHeight) 36.dp else 40.dp,
                         )
 
-                        Box(modifier = Modifier.padding(start = 8.dp)) {
+                        // Fork: Add to playlist right beside the more-options button, as in portrait (one
+                        // group, so the row's SpaceBetween doesn't push them apart).
+                        Row(
+                            modifier = Modifier.padding(start = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (onAddToPlaylist != null) {
+                                AddToPlaylistButton(
+                                    isInPlaylist = isInPlaylist,
+                                    onClick = onAddToPlaylist,
+                                    size = if (compactHeight) 36.dp else 40.dp,
+                                    iconSize = 20.dp,
+                                )
+                            }
                             overflowButton()
                         }
                     }
@@ -1357,17 +1382,35 @@ internal fun LandscapePlayerContent(
             ) {
                 BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     val contentHeight = maxHeight
+                    // Fork: on phones the block moves down until the progress bar's centre is at the screen's
+                    // vertical centre, as far as it fits above the bottom controls.
+                    val density = LocalDensity.current
+                    val windowCenterY = LocalWindowInfo.current.containerSize.height / 2f
+                    var sliderTopSpacePx by remember { mutableFloatStateOf(0f) }
+                    var sliderCenterY by remember { mutableFloatStateOf(Float.NaN) }
+                    var stackHeightPx by remember { mutableIntStateOf(0) }
+                    val maxTopSpacePx = (with(density) { contentHeight.toPx() } - stackHeightPx).coerceAtLeast(0f)
+                    LaunchedEffect(sliderCenterY, windowCenterY, maxTopSpacePx) {
+                        if (!sliderCenterY.isNaN()) {
+                            val target = (sliderTopSpacePx + windowCenterY - sliderCenterY).coerceIn(0f, maxTopSpacePx)
+                            if (kotlin.math.abs(target - sliderTopSpacePx) > 1f) sliderTopSpacePx = target
+                        }
+                    }
                     Column(
                         modifier = Modifier.fillMaxWidth().verticalScrollWithDrag(rememberScrollState()).heightIn(min = contentHeight),
                         verticalArrangement =
                             if (isTv) {
                                 Arrangement.spacedBy(if (compactHeight) 4.dp else 16.dp, Alignment.CenterVertically)
                             } else if (centerControls) {
-                                Arrangement.Center
+                                Arrangement.Top
                             } else {
                                 Arrangement.Top
                             },
                     ) {
+                        if (centerControls) {
+                            Spacer(Modifier.height(with(density) { sliderTopSpacePx.toDp() }))
+                        }
+                        Column(Modifier.fillMaxWidth().onGloballyPositioned { stackHeightPx = it.size.height }) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1519,6 +1562,10 @@ internal fun LandscapePlayerContent(
                                 songId = currentSong?.id,
                                 timerTextStyle = MaterialTheme.typography.labelLarge,
                                 isLive = uiState.isLive,
+                                barModifier =
+                                    Modifier.onGloballyPositioned {
+                                        sliderCenterY = it.positionInRoot().y + it.size.height / 2f
+                                    },
                             )
 
                             if (centerControls) {
@@ -1657,6 +1704,7 @@ internal fun LandscapePlayerContent(
                             Column(Modifier.fillMaxWidth()) { progressAndControls() }
                         } else {
                             progressAndControls()
+                        }
                         }
                     }
                 }

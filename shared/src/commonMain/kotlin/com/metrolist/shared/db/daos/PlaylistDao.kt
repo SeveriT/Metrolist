@@ -142,6 +142,13 @@ interface PlaylistDao {
         songId: String,
     ): Int
 
+    /** Fork: whether [songId] is in any of the user's own playlists (the ones Add to playlist offers). */
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM playlist_song_map JOIN playlist ON playlist.id = playlist_song_map.playlistId " +
+            "WHERE playlist_song_map.songId = :songId AND playlist.isEditable AND playlist.bookmarkedAt IS NOT NULL)",
+    )
+    fun songInOwnPlaylists(songId: String): Flow<Boolean>
+
     @Query("SELECT DISTINCT playlistId, songId FROM playlist_song_map WHERE playlistId IN (:playlistIds) AND songId IN (:songIds)")
     suspend fun playlistSongMembershipChunk(
         playlistIds: List<String>,

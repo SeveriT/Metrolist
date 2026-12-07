@@ -63,6 +63,8 @@ internal fun PlayerProgressSlider(
     progressColor: Color? = null,
     timerTextStyle: TextStyle = MaterialTheme.typography.labelMedium,
     isLive: Boolean = false,
+    // Fork: applied to the bar only (not the time labels), e.g. to measure where it sits.
+    barModifier: Modifier = Modifier,
 ) {
     val active = LocalPlayerContentActive.current
     val positionActive = LocalPlayerPositionActive.current
@@ -153,7 +155,7 @@ internal fun PlayerProgressSlider(
     key(songId, isLive) {
         PlaybackProgressSlider(
             modifier =
-                Modifier
+                barModifier
                     .onSizeChanged { trackWidthPx = it.width }
                     .semantics {
                         contentDescription = positionLabel

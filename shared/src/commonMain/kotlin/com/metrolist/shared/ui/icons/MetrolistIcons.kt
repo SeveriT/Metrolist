@@ -191,6 +191,15 @@ object MetrolistIcons {
                 )
             }
 
+            // Fork: playlist with a check mark (song already in a playlist), styled like PlaylistAdd.
+            val PlaylistAddCheck: ImageVector by lazy {
+                materialSymbol(
+                    name = "AutoMirrored.Outlined.PlaylistAddCheck",
+                    pathData = "M120-320v-80h280v80H120Zm0-160v-80h440v80H120Zm0-160v-80h440v80H120ZM596-200 470-326l56-56 70 70 198-198 56 56-254 254Z",
+                    autoMirror = true,
+                )
+            }
+
             val QueueMusic: ImageVector by lazy {
                 materialSymbol(
                     name = "AutoMirrored.Outlined.QueueMusic",

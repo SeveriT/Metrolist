@@ -862,6 +862,11 @@ fun PlayerScreen(
 
     val platform = LocalPlayerPlatform.current
     val addToPlaylist = platform.rememberPlaylistAdder()
+    // Fork: lights up the Add to playlist button while the song is in one of the user's playlists.
+    val isInOwnPlaylist = rememberSongInOwnPlaylists(currentSong?.id?.takeIf { displaysPlayingSong })
+    val addCurrentToPlaylist = {
+        if (displaysPlayingSong) currentSong?.toSongItem()?.let { song -> addToPlaylist(listOf(song)) }
+    }
     val playerConnection = LocalPlayerSession.current
     val isReconnecting by playerConnection?.isReconnecting?.collectWhilePlayerActive(isPlayerContentVisible && isScreenVisible)
         ?: remember { mutableStateOf(false) }
@@ -1698,6 +1703,8 @@ fun PlayerScreen(
                         } else if (useLandscapeLayout) {
                             if (useTabletLayout || landscapeQueueVisible) {
                                 TabletPlayerContent(
+                                    onAddToPlaylist = addCurrentToPlaylist,
+                                    isInPlaylist = isInOwnPlaylist,
                                     viewModel = viewModel,
                                     artworkOverlay = artworkOverlay,
                                     onToggleFullscreen = onToggleFullscreen,
@@ -1746,6 +1753,8 @@ fun PlayerScreen(
                                 )
                             } else {
                                 LandscapePlayerContent(
+                                    onAddToPlaylist = addCurrentToPlaylist,
+                                    isInPlaylist = isInOwnPlaylist,
                                     viewModel = viewModel,
                                     artworkOverlay = artworkOverlay,
                                     onToggleFullscreen = onToggleFullscreen,
@@ -3010,9 +3019,8 @@ fun PlayerScreen(
                                                 onIsLyricsVisibleChange = { visible -> viewModel.setLyricsVisible(visible) },
                                                 isVideoAvailable = uiState.isVideoAvailable,
                                                 isListenTogetherGuest = isListenTogetherGuest,
-                                                onAddToPlaylist = {
-                                                    if (displaysPlayingSong) currentSong?.toSongItem()?.let { song -> addToPlaylist(listOf(song)) }
-                                                },
+                                                onAddToPlaylist = addCurrentToPlaylist,
+                                                isInPlaylist = isInOwnPlaylist,
                                                 onCastClick =
                                                     if (playerActionsAtBottom &&
                                                         !isTv &&
