@@ -47,6 +47,7 @@ import androidx.media3.session.MediaConstants
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
@@ -173,6 +174,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
@@ -206,6 +208,7 @@ internal suspend fun observeAndroidScrobbles(
     var previousInstance = player.currentPlaybackInstanceId
     var previousQueueKey = player.queueState.value.let { it.entries.getOrNull(it.currentIndex)?.key }
     var previousQueueIndex = player.queueState.value.currentIndex
+    var previousRepeatLoopCount = player.repeatLoopCount.value
     var previousRequestId =
         player.queuePlaybackRequests.replayCache
             .lastOrNull()
@@ -218,6 +221,7 @@ internal suspend fun observeAndroidScrobbles(
             player.playbackInstanceId,
             player.duration,
         ) { _, _, _, _, _ -> Unit },
+        player.repeatLoopCount.map { Unit },
         player.queuePlaybackRequests.map { Unit },
     ).map {
         val queue = player.queueState.value
@@ -240,9 +244,15 @@ internal suspend fun observeAndroidScrobbles(
         .collect { (songAndPlaying, queueAndInstance, requestId) ->
             val (song, playing) = songAndPlaying
             val (queueKey, queueIndex, instance) = queueAndInstance
+            val repeatLoopCount = player.repeatLoopCount.value
+            val repeatLoopChanged = repeatLoopCount != previousRepeatLoopCount
             val queueOccurrenceChanged = queueIndex != previousQueueIndex && queueKey != previousQueueKey
-            val newPlayback = requestId != previousRequestId || (queueOccurrenceChanged && instance != previousInstance)
+            val newPlayback =
+                repeatLoopChanged ||
+                    requestId != previousRequestId ||
+                    (queueOccurrenceChanged && instance != previousInstance)
             onState(song, playing, newPlayback)
+            previousRepeatLoopCount = repeatLoopCount
             // Queue and instance flows may arrive in either order; retain the old occurrence until both change.
             if (!queueOccurrenceChanged || newPlayback) {
                 if (queueKey != previousQueueKey || queueIndex != previousQueueIndex || requestId != previousRequestId) {
@@ -590,6 +600,13 @@ class MusicService :
         setupNotificationChannel()
         // An idle session with a restored queue but no current song renders as a blank "is running" card.
         setShowNotificationForIdlePlayer(SHOW_NOTIFICATION_FOR_IDLE_PLAYER_NEVER)
+        setListener(
+            object : MediaSessionService.Listener {
+                override fun onForegroundServiceStartNotAllowedException() {
+                    PlaybackEventLog.warn(PlaybackEventKind.PLAYER, "Android playback foreground start was not allowed.")
+                }
+            },
+        )
 
         mediaNotificationProvider =
             PromotedMediaNotificationProvider(
@@ -744,6 +761,7 @@ class MusicService :
                         player,
                         pausePlayback = { media3Player?.pause() },
                         hasRemotePlaybackRoute = { castManager.state.value.isConnected || AndroidDeviceConnect.manager.remote.isFollowing },
+                        isFadeOutEnabled = { sleepTimerController.state.value.fadeOut },
                     ) {
                         transitions.cancelAndroidCrossfade()
                         transitions.cancelNextTrackPreload()
@@ -792,6 +810,8 @@ class MusicService :
                 if (state.isAtLeast(Lifecycle.State.STARTED)) {
                     taskRemoved.value = false
                     pendingBluetoothResume?.let(::resumeOnBluetoothConnect)
+                    // A foreground start while visible gains while-in-use capability, which Android 17 needs for background audio.
+                    if (player.wantsPlayback) triggerNotificationUpdate()
                 }
             }
         }
@@ -1367,11 +1387,14 @@ class MusicService :
             ) { _, _, _, _, _ -> Unit }.collect { AndroidDeviceConnect.manager.remote.localStateChanged() }
         }
         serviceScope.launch {
-            merge(
-                player.currentSong.map { Unit },
-                player.currentPosition.map { Unit },
-                player.isPlaying.map { Unit },
-            ).collect { updatePodcastProgress() }
+            player.currentSong.collectLatest { song ->
+                updatePodcastProgress()
+                if (song?.isPodcast != true) return@collectLatest
+                merge(
+                    player.currentPosition.map { Unit },
+                    player.isPlaying.map { Unit },
+                ).collect { updatePodcastProgress() }
+            }
         }
         serviceScope.launch {
             observeSponsorBlockSkipping(
@@ -1541,6 +1564,27 @@ class MusicService :
             }
         }
         transitions.observe(sleepTimerController)
+        serviceScope.launch {
+            combine(
+                _repeatMode,
+                sleepTimerController.state.map { it.stopAfterCurrentSong }.distinctUntilChanged(),
+                AndroidListenTogetherManager.isGuestPlaybackLockedFlow,
+                AndroidDeviceConnect.manager.remote.state
+                    .map { it.sessionId != null }
+                    .distinctUntilChanged(),
+            ) { mode, stopAfterCurrent, guestLocked, deviceConnectActive ->
+                mode == Player.REPEAT_MODE_ONE && !stopAfterCurrent && !guestLocked && !deviceConnectActive
+            }.distinctUntilChanged().collect { repeatOne ->
+                player.setRepeatOne(repeatOne)
+            }
+        }
+        serviceScope.launch {
+            player.repeatLoopCount.drop(1).collect {
+                flushPodcastProgress()
+                savePlaybackState()
+                if (Settings.shared.enableDiscordIntegration) syncDiscordState()
+            }
+        }
         queueCoordinator.observeAutoLoadMore()
         serviceScope.launch {
             combine(
