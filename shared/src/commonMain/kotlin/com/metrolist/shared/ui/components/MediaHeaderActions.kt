@@ -93,6 +93,8 @@ fun InlineSearchRow(
     modifier: Modifier = Modifier,
     aboveOrderControls: (@Composable () -> Unit)? = null,
     orderControls: (@Composable () -> Unit)? = null,
+    // Fork: a button after the search button (Add a song on playlists).
+    trailingButton: (@Composable () -> Unit)? = null,
 ) {
     val visibility = remember { MutableTransitionState(false) }
     visibility.targetState = isSearchOpen
@@ -138,6 +140,7 @@ fun InlineSearchRow(
                             Icon(MetrolistIcons.Default.Search, stringResource(Res.string.search_songs))
                         }
                     }
+                    trailingButton?.invoke()
                 }
             }
         }

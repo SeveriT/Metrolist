@@ -549,6 +549,27 @@ fun PlaylistScreen(
         }
     }
 
+    // Fork: Smart shuffle from the playlist page (the same songs as shuffleAll).
+    fun smartShuffleAll() {
+        val options = presentationOptions
+        val title = playlistInfo?.title
+        viewModel.withAllSongs { all ->
+            val queue =
+                withContext(
+                    Dispatchers.Default,
+                ) {
+                    preparePlaylistPresentation(
+                        all,
+                        options.copy(
+                            listeningTimes =
+                                SongMetadataState.listeningTimesSnapshot(options.sort == PlaylistSongSort.LISTENING_TIME),
+                        ),
+                    ).songs
+                }
+            if (queue.isNotEmpty()) playerConnection?.smartShuffleQueue(queue, title)
+        }
+    }
+
     LaunchedEffect(playlistId, searchQuery) {
         viewModel.cancelSearchLoad()
         if (searchQuery.isNotBlank()) {
@@ -797,6 +818,7 @@ fun PlaylistScreen(
                         }
                     },
                     onShuffle = ::shuffleAll,
+                    onSmartShuffle = ::smartShuffleAll,
                     onTrackClick = { _, index ->
                         if (index >= displayedSongs.size) {
                             val suggestionIndex = index - displayedSongs.size

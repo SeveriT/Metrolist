@@ -56,6 +56,7 @@ import com.metrolist.shared.model.indexOfPlaylistOccurrence
 import com.metrolist.shared.model.sortedForPlaylist
 import com.metrolist.shared.state.SongMetadataState
 import com.metrolist.shared.ui.components.AlbumHeader
+import com.metrolist.shared.ui.components.CollectionFavoriteCornerButton
 import com.metrolist.shared.ui.components.CollectionHeaderHorizontalPadding
 import com.metrolist.shared.ui.components.CollectionHeaderNavigation
 import com.metrolist.shared.ui.components.GroupedListItem
@@ -108,6 +109,8 @@ fun AlbumContent(
     paginationContent: (@Composable () -> Unit)? = null,
     onPlayAll: (List<SongItem>) -> Unit,
     onShuffle: (List<SongItem>) -> Unit,
+    // Fork: starts the shown songs in Smart shuffle; null hides the button.
+    onSmartShuffle: ((List<SongItem>) -> Unit)? = null,
     onMoreOptions: (() -> Unit)? = null,
     isFavorite: Boolean = false,
     onFavorite: (() -> Unit)? = null,
@@ -246,6 +249,9 @@ fun AlbumContent(
                     } else {
                         176.dp
                     }
+                // Fork: the like button in the info card's top end corner.
+                val favoriteCorner: @Composable (() -> Unit)? =
+                    onFavorite?.let { favorite -> { CollectionFavoriteCornerButton(isFavorite, favorite) } }
                 val playbackActions: @Composable (() -> Unit)? =
                     if (showPlayback || onFavorite != null) {
                         {
@@ -257,7 +263,9 @@ fun AlbumContent(
                                 buttonHeight = if (isWide) 48.dp else 40.dp,
                                 showPlayback = showPlayback,
                                 isFavorite = isFavorite,
-                                onFavorite = onFavorite,
+                                // Fork: the like button sits in the info card's corner instead.
+                                onFavorite = null,
+                                onSmartShuffle = onSmartShuffle?.let { smart -> { smart(displayedSongs) } },
                             )
                         }
                     } else {
@@ -304,6 +312,7 @@ fun AlbumContent(
                                         showMoreLabel = text.showMore,
                                         showLessLabel = text.showLess,
                                         actions = playbackActions,
+                                        infoCardCorner = favoriteCorner,
                                     )
                                     Spacer(Modifier.height(contentPadding.calculateBottomPadding()))
                                 }
@@ -485,6 +494,7 @@ fun AlbumContent(
                                         isMedium = isMedium,
                                         mediumArtworkSize = mediumArtworkSize,
                                         actions = playbackActions,
+                                        infoCardCorner = favoriteCorner,
                                     )
                                 }
                             }

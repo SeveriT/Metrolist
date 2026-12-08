@@ -220,6 +220,7 @@ import com.metrolist.shared.ui.components.LoadingScreen
 import com.metrolist.shared.ui.components.LocalPlayerAppColorScheme
 import com.metrolist.shared.ui.components.LocalPlayerArtworkPrefetchUrls
 import com.metrolist.shared.ui.components.LocalPlayerControlBlendMode
+import com.metrolist.shared.ui.components.LocalSmartShuffleSong
 import com.metrolist.shared.ui.components.PlayerControlColors
 import com.metrolist.shared.ui.components.PlayerMenuAction
 import com.metrolist.shared.ui.components.PlayerPrimaryControls
@@ -263,6 +264,10 @@ import com.metrolist.shared.viewmodels.PlayerViewModel
 import com.metrolist.shared.youtube.playback.PlaybackEventKind
 import com.metrolist.shared.youtube.playback.PlaybackEventLog
 import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
+import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -276,10 +281,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.stringResource
-import kotlin.math.abs
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.TimeMark
-import kotlin.time.TimeSource
 
 private const val ARTWORK_TRACK_CHANGE_TIMEOUT_MS = 5_000L
 private const val ARTWORK_RESTART_POSITION_DELTA_MS = 1_000L
@@ -1469,6 +1470,8 @@ fun PlayerScreen(
                 }
 
             CompositionLocalProvider(
+                // Fork: sparkle next to the share button while a Smart shuffle song plays.
+                LocalSmartShuffleSong provides (uiState.queueItems.getOrNull(uiState.currentQueueIndex)?.isSmartShuffle == true),
                 LocalPlayerTrackArtwork provides trackPresentation.artwork,
                 LocalPlayerControlBlendMode provides BlendMode.SrcOver.takeIf { staticFullscreenArtwork },
                 LocalPlayerArtworkPrefetchUrls provides if (isScreenVisible) artworkPrefetchUrls else emptyList(),
@@ -3009,6 +3012,7 @@ fun PlayerScreen(
                                                 sleepTimerState = sleepTimerState,
                                                 onShowSleepTimer = { showSleepTimerDialog = true },
                                                 isShuffleOn = isShuffleOn,
+                                                isSmartShuffleOn = uiState.isSmartShuffleOn,
                                                 onToggleShuffle = viewModel::toggleShuffle,
                                                 repeatMode = repeatMode,
                                                 onToggleRepeat = viewModel::toggleRepeat,

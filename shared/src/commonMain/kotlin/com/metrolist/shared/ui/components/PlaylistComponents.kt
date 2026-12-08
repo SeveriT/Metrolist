@@ -71,6 +71,8 @@ fun PlaylistHeader(
     mediumArtworkSize: Dp = 176.dp,
     titleModifier: Modifier = Modifier,
     actions: @Composable (() -> Unit)? = null,
+    // Fork: the like button in the info card's corner.
+    infoCardCorner: @Composable (() -> Unit)? = null,
 ) {
     CollectionHeader(
         isWide = isWide,
@@ -87,6 +89,7 @@ fun PlaylistHeader(
             )
         },
         actions = actions,
+        infoCardCorner = infoCardCorner,
     ) {
         PlaylistTitleAndDescription(
             playlist,

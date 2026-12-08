@@ -53,6 +53,8 @@ import com.metrolist.shared.playback.PlaybackSeekSource
 import com.metrolist.shared.playback.PlayerSession
 import com.metrolist.shared.playback.QueueRemoval
 import com.metrolist.shared.playback.isRecommendedQueueSource
+import com.metrolist.shared.playback.isSmartShuffleQueueSource
+import com.metrolist.shared.playback.suggestedQueueFlags
 import com.metrolist.shared.repository.LyricsProviderSearch
 import com.metrolist.shared.repository.LyricsRepository
 import com.metrolist.shared.repository.USER_LYRICS_PROVIDER
@@ -77,6 +79,8 @@ import com.metrolist.shared.youtube.playback.PlaybackEventKind
 import com.metrolist.shared.youtube.playback.PlaybackEventLog
 import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
 import com.metrolist.shared.youtube.playback.PlaybackResource
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -110,8 +114,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getString
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.milliseconds
 
 data class PlayerArtworkColors(
     val dominant: Color,
@@ -442,7 +444,8 @@ class PlayerViewModel(
                             Triple(
                                 entries.map { it.key },
                                 entries.map { it.song.toQueueItemUiModel(isSuggested = false) },
-                                entries.map { it.song.queueSourceTitle.isRecommendedQueueSource() },
+                                // Fork: autoplay songs after a playlist also count (see suggestedQueueFlags).
+                                suggestedQueueFlags(entries.map { it.song.queueSourceTitle }),
                             )
                     }
                 }.flowOn(Dispatchers.Default)
@@ -572,6 +575,11 @@ class PlayerViewModel(
         playerConnection.shuffleModeEnabled
             .onEach { isShuffleOn ->
                 _uiState.value = _uiState.value.copy(isShuffleOn = isShuffleOn)
+            }.launchIn(viewModelScope)
+
+        playerConnection.smartShuffleEnabled
+            .onEach { isSmartShuffleOn ->
+                _uiState.value = _uiState.value.copy(isSmartShuffleOn = isSmartShuffleOn)
             }.launchIn(viewModelScope)
 
         playerConnection.isVideoModeActive
@@ -2111,6 +2119,8 @@ class PlayerViewModel(
         val isLiked: Boolean = false,
         val repeatMode: Int = 0,
         val isShuffleOn: Boolean = false,
+        // Fork: the shuffle button's third state.
+        val isSmartShuffleOn: Boolean = false,
         val queueItems: List<QueueItemUiModel> = emptyList(),
         val playbackQueueSize: Int = queueItems.size,
         val hasQueueContinuation: Boolean = false,
@@ -2191,6 +2201,8 @@ class PlayerViewModel(
         val isSuggested: Boolean = false,
         val thumbnailAspectRatio: Float = 1f,
         val musicVideoType: String? = null,
+        // Fork: a recommendation Smart shuffle mixed in.
+        val isSmartShuffle: Boolean = false,
     )
 
     private suspend fun SongItem.toQueueItemUiModel(isSuggested: Boolean): QueueItemUiModel =
@@ -2207,6 +2219,7 @@ class PlayerViewModel(
                 isSuggested = isSuggested,
                 thumbnailAspectRatio = previewAspectRatio,
                 musicVideoType = musicVideoType,
+                isSmartShuffle = queueSourceTitle.isSmartShuffleQueueSource(),
             )
         }
 

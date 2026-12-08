@@ -37,12 +37,14 @@ import com.metrolist.shared.generated.resources.lyrics
 import com.metrolist.shared.generated.resources.queue
 import com.metrolist.shared.generated.resources.shuffle
 import com.metrolist.shared.generated.resources.sleep_timer
+import com.metrolist.shared.generated.resources.smart_shuffle
 import com.metrolist.shared.generated.resources.subtitles
 import com.metrolist.shared.generated.resources.video_viewer
 import com.metrolist.shared.model.RepeatMode
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.icons.MetrolistIcons
+import com.metrolist.shared.ui.icons.SmartShuffleIcon
 import com.metrolist.shared.ui.navigation.navigationPopupSource
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import org.jetbrains.compose.resources.stringResource
@@ -63,6 +65,8 @@ fun PlayerConnectedButtonGroup(
     isFullscreen: Boolean = false,
     onShuffleClick: (() -> Unit)? = null,
     isShuffled: Boolean = false,
+    // Fork: the shuffle button's third state.
+    isSmartShuffle: Boolean = false,
     onRepeatClick: (() -> Unit)? = null,
     repeatMode: RepeatMode = RepeatMode.OFF,
     onSleepTimerClick: (() -> Unit)? = null,
@@ -103,10 +107,10 @@ fun PlayerConnectedButtonGroup(
             },
             onShuffleClick?.let {
                 PlayerControlAction(
-                    icon = MetrolistIcons.Rounded.Shuffle,
-                    contentDescription = stringResource(Res.string.shuffle),
+                    icon = if (isSmartShuffle) SmartShuffleIcon else MetrolistIcons.Rounded.Shuffle,
+                    contentDescription = stringResource(if (isSmartShuffle) Res.string.smart_shuffle else Res.string.shuffle),
                     onClick = it,
-                    checked = isShuffled,
+                    checked = isShuffled || isSmartShuffle,
                 )
             },
             // Fork: repeat before lyrics.

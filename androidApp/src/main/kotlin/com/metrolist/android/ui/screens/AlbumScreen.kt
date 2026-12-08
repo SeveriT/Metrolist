@@ -404,6 +404,12 @@ fun AlbumScreen(
                                     playerConnection?.shuffleQueue(queue, info.title, finite = true, playlistPage = albumPage?.playlistPage)
                                 }
                             },
+                            // Fork: Smart shuffle from the album page.
+                            onSmartShuffle = { queue ->
+                                if (queue.isNotEmpty()) {
+                                    playerConnection?.smartShuffleQueue(queue, info.title, playlistPage = albumPage?.playlistPage)
+                                }
+                            },
                             onMoreOptions = { showMenu = true },
                             isFavorite = isFavorite,
                             onFavorite = { viewModel.toggleFavorite(info, songs) }.takeIf { albumInfo != null },

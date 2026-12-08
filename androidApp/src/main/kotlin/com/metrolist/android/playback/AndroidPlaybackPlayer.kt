@@ -170,6 +170,14 @@ interface AndroidPlaybackPlayer {
 
     fun removeQueueItem(index: Int)
 
+    // Fork (Smart shuffle): mix recommendations into the upcoming queue / remove them again.
+    fun insertSmartShuffle(
+        songs: List<SongItem>,
+        every: Int,
+    ) = Unit
+
+    fun removeSmartShuffleSongs() = Unit
+
     fun removeQueueItems(indices: Set<Int>): QueueRemoval?
 
     fun restoreQueueItems(removal: QueueRemoval)

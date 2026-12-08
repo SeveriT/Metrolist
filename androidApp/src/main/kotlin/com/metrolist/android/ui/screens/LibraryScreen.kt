@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -43,7 +44,9 @@ import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -153,9 +156,7 @@ import com.metrolist.shared.ui.components.LibraryItemContainer
 import com.metrolist.shared.ui.components.PlaylistDeleteConfirmation
 import com.metrolist.shared.ui.components.PopupVisibility
 import com.metrolist.shared.ui.components.RefreshIndicator
-import com.metrolist.shared.ui.components.ScrollingAddButton
 import com.metrolist.shared.ui.components.isLikedAsState
-import com.metrolist.shared.ui.components.rememberScrollingFabState
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.menu.groupedMenuItemShapes
 import com.metrolist.shared.ui.menu.loadMediaItemSongs
@@ -293,6 +294,52 @@ fun LibraryScreen(
     var observedOffline by remember { mutableStateOf(!networkAvailable) }
     val hiddenItemKeys = remember(hiddenItemVersion, contentFilterVersion) { HiddenLibraryItems.keys() }
     val miniPlayerInset = LocalMiniPlayerBottomInset.current
+    // Fork: New playlist as a round button next to Library's search button, styled like it.
+    val newPlaylistButton: @Composable () -> Unit = {
+        Box {
+            FilledTonalIconButton(
+                onClick = { showNewPlaylistMenu = true },
+                modifier = Modifier.size(40.dp).tvFocusHighlight(CircleShape),
+                colors =
+                    IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
+                shapes = IconButtonDefaults.shapes(),
+            ) {
+                Icon(MetrolistIcons.Filled.Add, contentDescription = stringResource(Res.string.new_playlist))
+            }
+            FabMenuPopup(
+                expanded = rootActive && showNewPlaylistMenu,
+                onDismissRequest = { showNewPlaylistMenu = false },
+                openBelow = true,
+            ) {
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                    DropdownMenuItem(
+                        modifier = Modifier.tvFocusHighlight(groupedMenuItemShapes(0, 2).shape).navigationPopupSource(),
+                        text = { Text(stringResource(Res.string.create_playlist)) },
+                        shape = groupedMenuItemShapes(0, 2).shape,
+                        onClick = {
+                            showNewPlaylistMenu = false
+                            remoteCreationAvailable = GlobalYouTubeRepository.instance.canManagePlaylists()
+                            createLocally = !remoteCreationAvailable
+                            showCreateDialog = true
+                        },
+                    )
+                    DropdownMenuItem(
+                        modifier = Modifier.tvFocusHighlight(groupedMenuItemShapes(1, 2).shape),
+                        text = { Text(stringResource(Res.string.import_playlist)) },
+                        shape = groupedMenuItemShapes(1, 2).shape,
+                        onClick = {
+                            showNewPlaylistMenu = false
+                            onNavigateToPlaylistImport()
+                        },
+                    )
+                }
+            }
+        }
+    }
+
     val topPadding = tabContentTopPadding()
     val hasNewUploads by UploadNotificationState.hasNewUploads.collectAsStateWithLifecycle()
     val moreOptionsLabel = stringResource(Res.string.more_options)
@@ -515,6 +562,7 @@ fun LibraryScreen(
                 }
             } else {
                 LibraryContent(
+                    searchTrailingContent = newPlaylistButton,
                     presentation = viewModel.shared.presentation,
                     text = libraryContentText(),
                     items = uiState.items,
@@ -841,43 +889,8 @@ fun LibraryScreen(
             ) { content() }
         }
 
-        ScrollingAddButton(
-            label = stringResource(Res.string.new_playlist),
-            onClick = { showNewPlaylistMenu = true },
-            state = rememberScrollingFabState(activeLibraryGridState),
-            modifier =
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = floatingActionsBottomInset.value + 16.dp),
-        ) {
-            FabMenuPopup(
-                expanded = rootActive && showNewPlaylistMenu,
-                onDismissRequest = { showNewPlaylistMenu = false },
-            ) {
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                    DropdownMenuItem(
-                        modifier = Modifier.tvFocusHighlight(groupedMenuItemShapes(0, 2).shape).navigationPopupSource(),
-                        text = { Text(stringResource(Res.string.create_playlist)) },
-                        shape = groupedMenuItemShapes(0, 2).shape,
-                        onClick = {
-                            showNewPlaylistMenu = false
-                            remoteCreationAvailable = GlobalYouTubeRepository.instance.canManagePlaylists()
-                            createLocally = !remoteCreationAvailable
-                            showCreateDialog = true
-                        },
-                    )
-                    DropdownMenuItem(
-                        modifier = Modifier.tvFocusHighlight(groupedMenuItemShapes(1, 2).shape),
-                        text = { Text(stringResource(Res.string.import_playlist)) },
-                        shape = groupedMenuItemShapes(1, 2).shape,
-                        onClick = {
-                            showNewPlaylistMenu = false
-                            onNavigateToPlaylistImport()
-                        },
-                    )
-                }
-            }
-        }
+        // Fork: New playlist is a round button next to the search button (see newPlaylistButton).
+
     }
 
     PopupVisibility(visible = rootActive && showCreateDialog) {

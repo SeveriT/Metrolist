@@ -55,6 +55,8 @@ fun AlbumHeader(
     isMedium: Boolean = false,
     mediumArtworkSize: Dp = 176.dp,
     actions: @Composable (() -> Unit)? = null,
+    // Fork: the like button in the info card's corner.
+    infoCardCorner: @Composable (() -> Unit)? = null,
     titleModifier: Modifier = Modifier,
 ) {
     CollectionHeader(
@@ -64,6 +66,7 @@ fun AlbumHeader(
         mediumArtworkSize = mediumArtworkSize,
         artwork = { artworkModifier, cornerRadius -> AlbumHeaderArtwork(album, artworkModifier, cornerRadius) },
         actions = actions,
+        infoCardCorner = infoCardCorner,
     ) {
         Text(
             text = album.title,

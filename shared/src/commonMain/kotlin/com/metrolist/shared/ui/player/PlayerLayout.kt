@@ -645,6 +645,7 @@ internal fun TabletPlayerContent(
                         sleepTimerState = sleepTimerState,
                         onShowSleepTimer = onShowSleepTimer,
                         isShuffleOn = isShuffleOn,
+                        isSmartShuffleOn = uiState.isSmartShuffleOn,
                         onToggleShuffle = viewModel::toggleShuffle.takeUnless { playerType == PlayerType.CLASSIC },
                         repeatMode = repeatMode,
                         onToggleRepeat = viewModel::toggleRepeat,
@@ -1098,6 +1099,7 @@ internal fun LandscapePlayerContent(
                                     null
                                 },
                             isShuffled = isShuffleOn,
+                            isSmartShuffle = uiState.isSmartShuffleOn,
                             onRepeatClick =
                                 {
                                     hapticManager.perform(HapticEvent.PRESS)

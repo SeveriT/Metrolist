@@ -91,18 +91,20 @@ import com.metrolist.shared.generated.resources.more_options
 import com.metrolist.shared.generated.resources.next
 import com.metrolist.shared.generated.resources.previous
 import com.metrolist.shared.generated.resources.share
+import com.metrolist.shared.generated.resources.smart_shuffle
 import com.metrolist.shared.settings.PlayerBackgroundStyle
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
+import com.metrolist.shared.ui.icons.SmartShuffleSparkleIcon
 import com.metrolist.shared.ui.navigation.navigationPopupSource
 import com.metrolist.shared.ui.tv.tvFocusHighlight
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Duration.Companion.milliseconds
 
 data class PlayerControlAction(
     val icon: ImageVector,
@@ -477,6 +479,9 @@ fun PlayerPrimaryControls(
     }
 }
 
+/** Fork: true while the playing song was mixed in by Smart shuffle; the like/share buttons show a sparkle. */
+val LocalSmartShuffleSong = compositionLocalOf { false }
+
 @Composable
 fun PlayerLikeShareButtons(
     isLiked: Boolean,
@@ -543,6 +548,15 @@ fun PlayerLikeShareButtons(
         modifier = modifier.height(groupHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Fork: a sparkle before the buttons while a song Smart shuffle mixed in plays.
+        if (LocalSmartShuffleSong.current) {
+            Icon(
+                imageVector = SmartShuffleSparkleIcon,
+                contentDescription = stringResource(Res.string.smart_shuffle),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(end = 10.dp).size(iconSize + 4.dp),
+            )
+        }
         ButtonGroup(
             overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState) },
             expandedRatio = 1f,

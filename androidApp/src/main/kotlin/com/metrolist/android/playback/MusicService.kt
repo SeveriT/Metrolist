@@ -450,6 +450,17 @@ class MusicService :
     val shuffleModeEnabled: StateFlow<Boolean> = _shuffleModeEnabled.asStateFlow()
 
     val isQueueLoading: StateFlow<Boolean> get() = queueCoordinator.isQueueLoading
+
+    // Fork: Smart shuffle (see AndroidQueueCoordinator).
+    val smartShuffleEnabled: StateFlow<Boolean> get() = queueCoordinator.smartShuffleEnabled
+
+    fun canSmartShuffle(): Boolean = queueCoordinator.canSmartShuffle()
+
+    val queueSessionId: Long get() = queueCoordinator.queueSessionId
+
+    fun setSmartShuffle(enabled: Boolean) {
+        if (enabled) queueCoordinator.enableSmartShuffle() else queueCoordinator.disableSmartShuffle()
+    }
     val isReconnecting = MutableStateFlow(false)
     val isPlaybackLoading: StateFlow<Boolean> get() = queueCoordinator.isPlaybackLoading
     val queueTitle: StateFlow<String?> get() = queueCoordinator.queueTitle

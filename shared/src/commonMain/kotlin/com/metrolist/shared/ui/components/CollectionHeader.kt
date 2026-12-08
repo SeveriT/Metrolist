@@ -59,6 +59,8 @@ internal fun CollectionHeader(
     mediumArtworkSize: Dp = 176.dp,
     artwork: @Composable (Modifier, Dp) -> Unit,
     actions: @Composable (() -> Unit)? = null,
+    // Fork: drawn in the info card's top end corner (the like button).
+    infoCardCorner: @Composable (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val headerModifier =
@@ -75,12 +77,12 @@ internal fun CollectionHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 artwork(Modifier.size(mediumArtworkSize), uiEnhanced(8.dp, 16.dp))
-                CollectionInfoCard(Modifier.weight(1f), content)
+                CollectionInfoCard(Modifier.weight(1f), infoCardCorner, content)
             }
         } else {
             artwork(Modifier.fillMaxWidth().aspectRatio(1f), uiEnhanced(8.dp, if (isWide) 20.dp else 28.dp))
             Spacer(Modifier.height(16.dp))
-            CollectionInfoCard(content = content)
+            CollectionInfoCard(corner = infoCardCorner, content = content)
         }
         actions?.let {
             Spacer(Modifier.height(16.dp))
@@ -92,6 +94,7 @@ internal fun CollectionHeader(
 @Composable
 fun CollectionInfoCard(
     modifier: Modifier = Modifier,
+    corner: @Composable (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
@@ -99,7 +102,16 @@ fun CollectionInfoCard(
         shape = collectionInfoCardShape(),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Column(modifier = Modifier.padding(16.dp), content = content)
+        // Fork: an optional button in the top end corner; the text keeps clear of it.
+        Box {
+            Column(
+                modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = if (corner != null) 56.dp else 16.dp),
+                content = content,
+            )
+            if (corner != null) {
+                Box(Modifier.align(Alignment.TopEnd).padding(4.dp)) { corner() }
+            }
+        }
     }
 }
 

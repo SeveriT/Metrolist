@@ -328,6 +328,17 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                 description = stringResource(Res.string.persistent_shuffle_desc),
                 checked = settings.persistentShuffleAcrossQueues,
             ) { settings.persistentShuffleAcrossQueues = it }
+            // Fork: how often Smart shuffle mixes in a recommendation.
+            val smartShuffleChoices =
+                (2..5).map { every -> SettingsChoice(every.toString(), stringResource(Res.string.smart_shuffle_every, every)) }
+            choice(
+                id = "smartShuffleEvery",
+                title = stringResource(Res.string.smart_shuffle_frequency),
+                description = stringResource(Res.string.smart_shuffle_frequency_desc),
+                valueLabel = smartShuffleChoices.firstOrNull { it.id == settings.smartShuffleEvery.toString() }?.label,
+                choices = smartShuffleChoices,
+                selectedChoiceId = settings.smartShuffleEvery.toString(),
+            ) { settings.smartShuffleEvery = it.toInt() }
             switch(
                 id = "preventDuplicates",
                 title = stringResource(Res.string.prevent_duplicate_tracks_in_queue),

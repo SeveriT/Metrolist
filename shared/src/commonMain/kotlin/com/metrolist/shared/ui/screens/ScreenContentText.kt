@@ -124,7 +124,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun albumContentText() =
     AlbumContentText(
-        play = stringResource(Res.string.artist_play_all),
+        play = stringResource(Res.string.play), // Fork: "Play", not "Play all" (three buttons share the row)
         shuffle = stringResource(Res.string.shuffle),
         songs = stringResource(Res.string.songs),
         otherVersions = stringResource(Res.string.other_versions),
@@ -276,7 +276,7 @@ fun collectionFilterBarText(
 @Composable
 fun playlistContentText(useTrackCount: Boolean = false) =
     PlaylistContentText(
-        play = stringResource(Res.string.artist_play_all),
+        play = stringResource(Res.string.play), // Fork: "Play", not "Play all" (three buttons share the row)
         shuffle = stringResource(Res.string.shuffle),
         songCount = { count ->
             pluralStringResource(if (useTrackCount) Res.plurals.n_track else Res.plurals.song_count, count, count)

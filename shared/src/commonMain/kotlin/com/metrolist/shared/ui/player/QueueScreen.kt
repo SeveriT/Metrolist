@@ -145,6 +145,7 @@ import com.metrolist.shared.generated.resources.saved_to_library
 import com.metrolist.shared.generated.resources.select_all
 import com.metrolist.shared.generated.resources.select_track_by_artist
 import com.metrolist.shared.generated.resources.shuffle
+import com.metrolist.shared.generated.resources.smart_shuffle
 import com.metrolist.shared.generated.resources.suggested_tracks
 import com.metrolist.shared.generated.resources.undo
 import com.metrolist.shared.generated.resources.unlock_queue
@@ -170,6 +171,8 @@ import com.metrolist.shared.ui.components.squareArtworkSlot
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
+import com.metrolist.shared.ui.icons.SmartShuffleIcon
+import com.metrolist.shared.ui.icons.SmartShuffleSparkleIcon
 import com.metrolist.shared.ui.icons.SongStatusIcons
 import com.metrolist.shared.ui.menu.ExpressiveSelectionMenu
 import com.metrolist.shared.ui.menu.cursorContextMenu
@@ -281,6 +284,8 @@ data class QueueTrack(
     val isSaved: Boolean,
     val isDownloaded: Boolean = false,
     val isSuggested: Boolean = false,
+    // Fork: mixed in by Smart shuffle (shown with a sparkle).
+    val isSmartShuffle: Boolean = false,
     val canRemove: Boolean = true,
     val queueIndex: Int = -1,
     val entryKey: Long = -1L,
@@ -306,6 +311,7 @@ internal fun prepareQueueTracks(
             isSaved = item.isSaved,
             isDownloaded = item.id in downloadedSongIds,
             isSuggested = item.isSuggested,
+            isSmartShuffle = item.isSmartShuffle,
             canRemove = entryKey >= 0,
             queueIndex = index,
             entryKey = entryKey,
@@ -368,6 +374,7 @@ data class QueueScreenState(
     val tracks: List<QueueTrack> = emptyList(),
     val suggestedTracks: List<QueueTrack> = emptyList(),
     val isShuffleOn: Boolean = false,
+    val isSmartShuffleOn: Boolean = false,
     val repeatMode: Int = 0,
     val toolbarExpanded: Boolean = false,
     val isQueueLoading: Boolean = false,
@@ -918,6 +925,7 @@ fun QueueScreen(
         if (!isTv && (hasSelection || canControlPlayback)) {
             QueueBottomToolbar(
                 isShuffleOn = state.isShuffleOn,
+                isSmartShuffleOn = state.isSmartShuffleOn,
                 repeatMode = state.repeatMode,
                 collapseIcon =
                     if (isDesktopPanel) MetrolistIcons.AutoMirrored.Filled.KeyboardArrowRight else MetrolistIcons.Rounded.KeyboardArrowDown,
@@ -958,6 +966,7 @@ internal fun QueueSheetDragHandle(modifier: Modifier = Modifier) {
 @Composable
 private fun QueueBottomToolbar(
     isShuffleOn: Boolean,
+    isSmartShuffleOn: Boolean = false,
     repeatMode: Int,
     collapseIcon: ImageVector,
     selectionActions: List<PlayerMenuAction>? = null,
@@ -1019,9 +1028,10 @@ private fun QueueBottomToolbar(
                         shapes = IconButtonDefaults.shapes(),
                     ) {
                         Icon(
-                            imageVector = MetrolistIcons.Rounded.Shuffle,
-                            contentDescription = stringResource(Res.string.shuffle),
-                            tint = if (isShuffleOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            imageVector = if (isSmartShuffleOn) SmartShuffleIcon else MetrolistIcons.Rounded.Shuffle,
+                            contentDescription = stringResource(if (isSmartShuffleOn) Res.string.smart_shuffle else Res.string.shuffle),
+                            tint =
+                                if (isShuffleOn || isSmartShuffleOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     IconButton(
@@ -1532,7 +1542,8 @@ private fun TrackItem(
                         track.isLiked ||
                         track.isExplicit ||
                         track.isSaved ||
-                        track.isDownloaded
+                        track.isDownloaded ||
+                        track.isSmartShuffle
                     ) {
                         Spacer(modifier = Modifier.width(3.dp))
                     }
@@ -1594,6 +1605,15 @@ private fun MetadataIcons(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(1.3.dp),
     ) {
+        // Fork: a recommendation Smart shuffle mixed in.
+        if (track.isSmartShuffle) {
+            Icon(
+                imageVector = SmartShuffleSparkleIcon,
+                contentDescription = stringResource(Res.string.smart_shuffle),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+            )
+        }
         if (track.isLiked) {
             Icon(
                 imageVector = SongStatusIcons.Liked,
@@ -1773,6 +1793,7 @@ fun QueueScreen(
             uiState.queueChips,
             uiState.queueItems.size,
             uiState.isShuffleOn,
+            uiState.isSmartShuffleOn,
             uiState.repeatMode,
             uiState.isQueueLoading,
             selectedEntryKeys,
@@ -1796,6 +1817,7 @@ fun QueueScreen(
                 tracks = queuedTracks,
                 suggestedTracks = suggestedTracks,
                 isShuffleOn = uiState.isShuffleOn,
+                isSmartShuffleOn = uiState.isSmartShuffleOn,
                 repeatMode = uiState.repeatMode,
                 toolbarExpanded = false,
                 isQueueLoading = uiState.isQueueLoading,

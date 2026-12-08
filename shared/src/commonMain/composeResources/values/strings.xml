@@ -3243,6 +3243,12 @@
     <string name="lyrics_color_follow_theme">Follow theme</string>
     <string name="lyrics_text_size">Lyrics text size</string>
     <string name="plain_lyrics_text_size">Unsynced lyrics text size</string>
+    <string name="smart_shuffle">Smart shuffle</string>
+    <!-- Short Smart shuffle label for the album/playlist play buttons, where three buttons share a phone's width. -->
+    <string name="smart_shuffle_button">Smart</string>
+    <string name="smart_shuffle_frequency">Smart shuffle frequency</string>
+    <string name="smart_shuffle_frequency_desc">How often Smart shuffle plays a recommended song between your playlist's songs</string>
+    <string name="smart_shuffle_every">One after every %1$d songs</string>
     <!-- Translators: Label for line spacing in the lyrics. -->
     <string name="lyrics_line_spacing">Lyrics line spacing</string>
     <!-- Translators: Option or section label for subtitle text size in the settings. -->

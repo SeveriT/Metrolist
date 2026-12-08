@@ -8,7 +8,9 @@ import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.settings.MusicVideoQuality
 import com.metrolist.shared.state.SongLikeState
 import com.metrolist.shared.youtube.playback.PlaybackResource
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 interface PlayerSession {
     val isConnected: StateFlow<Boolean>
@@ -25,6 +27,9 @@ interface PlayerSession {
     val progress: StateFlow<Float>
     val bufferedProgress: StateFlow<Float>
     val shuffleModeEnabled: StateFlow<Boolean>
+
+    // Fork: Smart shuffle (recommendations mixed into a shuffled playlist); off where it isn't supported.
+    val smartShuffleEnabled: StateFlow<Boolean> get() = NoSmartShuffle
 
     /** Media3 repeat mode constants: 0 = off, 1 = one, 2 = all. */
     val repeatMode: StateFlow<Int>
@@ -147,3 +152,5 @@ interface PlayerSession {
 }
 
 val LocalPlayerSession = staticCompositionLocalOf<PlayerSession?> { null }
+
+private val NoSmartShuffle: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()

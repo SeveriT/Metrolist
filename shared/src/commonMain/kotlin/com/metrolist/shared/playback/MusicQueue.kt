@@ -393,6 +393,54 @@ class MusicQueue {
         publishItems(if (current in removed) successorIndex - 1 else displayedEntries.indexOf(current))
     }
 
+    /**
+     * Fork (Smart shuffle): mixes [songs] into the upcoming queue, one after every [every] of the user's own
+     * upcoming songs (none among autoplay's songs at the end). In the unshuffled order each one goes right
+     * after the song it follows, so turning shuffle off while one plays continues with the playlist.
+     */
+    fun insertSmartShuffle(
+        songs: List<SongItem>,
+        every: Int,
+    ) {
+        val pending = ArrayDeque(songs.filterNot { it.isUnavailable })
+        if (pending.isEmpty() || every < 1) return
+        val current = _currentIndex.value
+        val mixed = displayedEntries.take(current + 1).toMutableList()
+        val added = mutableListOf<Entry>()
+        val followers = mutableMapOf<Entry, MutableList<Entry>>()
+        var ownSinceLast = 0
+        for (entry in displayedEntries.drop(current + 1)) {
+            mixed.add(entry)
+            val source = entry.song.queueSourceTitle
+            if (!source.isRecommendationGeneratedQueueSource() && !source.isSmartShuffleQueueSource()) ownSinceLast++
+            if (ownSinceLast == every && pending.isNotEmpty()) {
+                val smart = Entry(nextEntryKey++, pending.removeFirst())
+                mixed.add(smart)
+                added.add(smart)
+                followers.getOrPut(entry) { mutableListOf() }.add(smart)
+                ownSinceLast = 0
+            }
+        }
+        if (added.isEmpty()) return
+        displayedEntries = mixed
+        val placed = originalEntries.flatMap { listOf(it) + followers[it].orEmpty() }
+        originalEntries = placed + added.filterNot { it in placed.toSet() }
+        publishItems(current)
+    }
+
+    /** Fork (Smart shuffle): removes the upcoming mixed-in recommendations. */
+    fun removeSmartShuffleSongs() {
+        val current = _currentIndex.value
+        val removed =
+            displayedEntries
+                .filterIndexed { index, entry -> index > current && entry.song.queueSourceTitle.isSmartShuffleQueueSource() }
+                .toSet()
+        if (removed.isEmpty()) return
+        displayedEntries = displayedEntries.filterNot { it in removed }
+        originalEntries = originalEntries.filterNot { it in removed }
+        publishItems(current)
+    }
+
     fun restoreShuffleMode(enabled: Boolean) {
         isShuffled = enabled && displayedEntries.isNotEmpty()
         publishSnapshot()

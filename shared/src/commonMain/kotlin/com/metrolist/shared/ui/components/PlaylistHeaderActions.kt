@@ -21,6 +21,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
@@ -34,7 +36,9 @@ import androidx.compose.ui.unit.dp
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.add_to_favorites
 import com.metrolist.shared.generated.resources.remove_from_favorites
+import com.metrolist.shared.generated.resources.smart_shuffle_button
 import com.metrolist.shared.ui.icons.MetrolistIcons
+import com.metrolist.shared.ui.icons.SmartShuffleIcon
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import org.jetbrains.compose.resources.stringResource
 
@@ -48,6 +52,8 @@ fun PlaylistHeaderActions(
     isFavorite: Boolean,
     onFavorite: (() -> Unit)?,
     buttonHeight: Dp,
+    // Fork: starts the songs in Smart shuffle (a third button between Shuffle and Play all).
+    onSmartShuffle: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -55,7 +61,15 @@ fun PlaylistHeaderActions(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showPlayback) {
-            HeaderPlaybackButtons(onPlayAll, onShuffle, playLabel, shuffleLabel, buttonHeight, Modifier.weight(1f))
+            HeaderPlaybackButtons(
+                onPlayAll,
+                onShuffle,
+                playLabel,
+                shuffleLabel,
+                buttonHeight,
+                Modifier.weight(1f),
+                onSmartShuffle = onSmartShuffle,
+            )
         } else {
             Spacer(Modifier.weight(1f))
         }
@@ -88,8 +102,10 @@ internal fun HeaderPlaybackButtons(
     playFirst: Boolean = false,
     tonalShuffle: Boolean = false,
     enabled: Boolean = true,
+    // Fork: Smart shuffle as a third button, between Shuffle and Play all.
+    onSmartShuffle: (() -> Unit)? = null,
 ) {
-    val labels = if (playFirst) listOf(playLabel, shuffleLabel) else listOf(shuffleLabel, playLabel)
+    val labels = (if (playFirst) listOf(playLabel, shuffleLabel) else listOf(shuffleLabel, playLabel)).toMutableList()
     val icons =
         if (playFirst) {
             listOf(
@@ -98,8 +114,15 @@ internal fun HeaderPlaybackButtons(
             )
         } else {
             listOf(MetrolistIcons.Rounded.Shuffle, MetrolistIcons.Default.PlayArrow)
-        }
-    val callbacks = if (playFirst) listOf(onPlayAll, onShuffle) else listOf(onShuffle, onPlayAll)
+        }.toMutableList()
+    val callbacks = (if (playFirst) listOf(onPlayAll, onShuffle) else listOf(onShuffle, onPlayAll)).toMutableList()
+    val shuffleIndex = if (playFirst) 1 else 0
+    if (onSmartShuffle != null) {
+        // Fork: right after Shuffle, labelled short so three equal buttons fit on a phone.
+        labels.add(shuffleIndex + 1, stringResource(Res.string.smart_shuffle_button))
+        icons.add(shuffleIndex + 1, SmartShuffleIcon)
+        callbacks.add(shuffleIndex + 1, onSmartShuffle)
+    }
     ButtonGroup(
         overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) },
         modifier = modifier,
@@ -112,10 +135,10 @@ internal fun HeaderPlaybackButtons(
                 buttonGroupContent = {
                     val interactionSource = remember { MutableInteractionSource() }
                     val shapes =
-                        if (index == 0) {
-                            ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        } else {
-                            ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        when (index) {
+                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            labels.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                         }.withStaticCorners()
                     val buttonModifier =
                         Modifier
@@ -129,7 +152,7 @@ internal fun HeaderPlaybackButtons(
                         Spacer(Modifier.width(8.dp))
                         Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
-                    if (tonalShuffle && index == if (playFirst) 1 else 0) {
+                    if (tonalShuffle && index == shuffleIndex) {
                         FilledTonalButton(
                             onClick = callbacks[index],
                             enabled = enabled,
@@ -156,5 +179,21 @@ internal fun HeaderPlaybackButtons(
                 },
             )
         }
+    }
+}
+
+/** Fork: the like button in the album or playlist info card's corner. */
+@Composable
+fun CollectionFavoriteCornerButton(
+    isFavorite: Boolean,
+    onFavorite: () -> Unit,
+) {
+    IconButton(onClick = onFavorite, modifier = Modifier.tvFocusHighlight(CircleShape)) {
+        Icon(
+            if (isFavorite) MetrolistIcons.Filled.Favorite else MetrolistIcons.Default.FavoriteBorder,
+            stringResource(if (isFavorite) Res.string.remove_from_favorites else Res.string.add_to_favorites),
+            Modifier.size(24.dp),
+            tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

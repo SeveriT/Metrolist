@@ -263,6 +263,8 @@ fun LibraryContent(
     isSearchOpen: Boolean = false,
     onSearchQueryChange: ((String) -> Unit)? = null,
     onSearchToggle: () -> Unit = {},
+    // Fork: drawn right after the search button (the New playlist button on Android).
+    searchTrailingContent: @Composable (() -> Unit)? = null,
     contentMatchedSongs: List<SongItem> = emptyList(),
     contentSearchHasMore: Boolean = false,
     onLoadMoreContentMatches: () -> Unit = {},
@@ -514,6 +516,7 @@ fun LibraryContent(
                                 sortType = effectiveSortType,
                                 isSearchOpen = isSearchOpen,
                                 onSearchToggle = toggleSearch,
+                                searchTrailingContent = searchTrailingContent,
                                 onFilterChange = onFilterChange,
                                 onGridViewChange = onGridViewChange,
                             )
@@ -712,6 +715,7 @@ private fun LibraryHeader(
     onSearchToggle: () -> Unit,
     onFilterChange: (LibraryFilter?) -> Unit,
     onGridViewChange: (Boolean) -> Unit,
+    searchTrailingContent: @Composable (() -> Unit)? = null,
 ) {
     var sortExpanded by remember { mutableStateOf(false) }
     var sortMenuOffset by remember { mutableStateOf(IntOffset.Zero) }
@@ -896,6 +900,7 @@ private fun LibraryHeader(
                         contentDescription = text.search,
                     )
                 }
+                searchTrailingContent?.invoke()
             }
             if (isDesktop && isGridView) {
                 Box(Modifier.trackPressPosition { gridSizeMenuOffset = it.round() }) {

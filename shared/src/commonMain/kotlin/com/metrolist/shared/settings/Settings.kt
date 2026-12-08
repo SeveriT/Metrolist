@@ -500,6 +500,9 @@ class Settings(
     var pendingContinuePlayback by preference(PendingContinuePlaybackKey, false)
     var persistentShuffleAcrossQueues by preference(false)
     var useLegacyShuffle by preference(UseLegacyShuffleKey, true)
+
+    // Fork: Smart shuffle plays one recommendation after every this many of the playlist's songs (2-5).
+    var smartShuffleEvery by preference(3)
     var rememberShuffleAndRepeat by preference(true)
     var shuffleEnabled by preference(false)
     var androidAutoTargetPlaylist by preference(AndroidAutoTargetPlaylistKey, "")

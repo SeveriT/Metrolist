@@ -1415,6 +1415,19 @@ class ExoPlaybackPlayer(
         prepareEnqueuedCurrent(queue) { song, resume -> request(song, resumePlayback = resume) }
     }
 
+    override fun insertSmartShuffle(
+        songs: List<SongItem>,
+        every: Int,
+    ) {
+        queue.insertSmartShuffle(songs, every)
+        cancelNextIfQueueTargetChanged()
+    }
+
+    override fun removeSmartShuffleSongs() {
+        queue.removeSmartShuffleSongs()
+        cancelNextIfQueueTargetChanged()
+    }
+
     override fun removeQueueItem(index: Int) {
         removeQueueItems(setOf(index))
     }

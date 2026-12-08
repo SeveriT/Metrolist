@@ -98,6 +98,8 @@ internal fun PlayerBottomControls(
     sleepTimerState: SleepTimerState,
     onShowSleepTimer: () -> Unit,
     isShuffleOn: Boolean,
+    // Fork: Smart shuffle (the shuffle button's third state).
+    isSmartShuffleOn: Boolean = false,
     onToggleShuffle: (() -> Unit)?,
     repeatMode: Int,
     onToggleRepeat: () -> Unit,
@@ -231,6 +233,7 @@ internal fun PlayerBottomControls(
                             }
                         },
                     isShuffled = isShuffleOn,
+                    isSmartShuffle = isSmartShuffleOn,
                     onRepeatClick =
                         if (!isListenTogetherGuest) {
                             {
@@ -342,7 +345,7 @@ internal fun PlayerBottomControls(
 }
 
 /**
- * Fork: the player's Add to playlist button. It fills with the accent colour and shows a check while the
+ * Fork: the player's Add to playlist button. It fills like the other switched-on buttons and shows a check while the
  * song is already in one of the user's own playlists.
  */
 @Composable
@@ -367,10 +370,11 @@ internal fun AddToPlaylistButton(
                 .playerControlBlend(),
         colors =
             IconButtonDefaults.filledTonalIconButtonColors(
+                // Same as the button group's switched-on buttons (secondary).
                 containerColor =
-                    if (isInPlaylist) MaterialTheme.colorScheme.primary else playerInactiveControlContainerColor(),
+                    if (isInPlaylist) MaterialTheme.colorScheme.secondary else playerInactiveControlContainerColor(),
                 contentColor =
-                    if (isInPlaylist) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+                    if (isInPlaylist) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSecondaryContainer,
             ),
     ) {
         Icon(

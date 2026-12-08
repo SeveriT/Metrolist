@@ -23,7 +23,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -65,6 +67,7 @@ import com.metrolist.shared.model.playlistSearchIndices
 import com.metrolist.shared.model.playlistTotalDuration
 import com.metrolist.shared.model.withLocalArtwork
 import com.metrolist.shared.ui.LocalIsTv
+import com.metrolist.shared.ui.components.CollectionFavoriteCornerButton
 import com.metrolist.shared.ui.components.CollectionHeaderHorizontalPadding
 import com.metrolist.shared.ui.components.CollectionHeaderNavigation
 import com.metrolist.shared.ui.components.ContainedLoadingIndicator
@@ -74,11 +77,9 @@ import com.metrolist.shared.ui.components.LazyListScrollbar
 import com.metrolist.shared.ui.components.PlaylistHeader
 import com.metrolist.shared.ui.components.PlaylistHeaderActions
 import com.metrolist.shared.ui.components.ReorderMenu
-import com.metrolist.shared.ui.components.ScrollingAddButton
 import com.metrolist.shared.ui.components.SongListItem
 import com.metrolist.shared.ui.components.mediumCollectionArtworkSize
 import com.metrolist.shared.ui.components.rememberItemPlayback
-import com.metrolist.shared.ui.components.rememberScrollingFabState
 import com.metrolist.shared.ui.components.totalDurationText
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
@@ -92,6 +93,7 @@ import com.metrolist.shared.ui.navigation.NavigationBackHandler
 import com.metrolist.shared.ui.navigation.rememberHingeSplitState
 import com.metrolist.shared.ui.navigation.widthBreakpoint
 import com.metrolist.shared.ui.tv.TvReorderScrollTarget
+import com.metrolist.shared.ui.tv.tvFocusHighlight
 import com.metrolist.shared.ui.utils.DragScrollableColumn
 import com.metrolist.shared.ui.utils.desktopArrowScroll
 import com.metrolist.shared.ui.utils.verticalScrollWithDrag
@@ -140,6 +142,8 @@ fun PlaylistContent(
     text: PlaylistContentText,
     onPlayAll: () -> Unit,
     onShuffle: () -> Unit,
+    // Fork: starts the playlist in Smart shuffle; null hides the button.
+    onSmartShuffle: (() -> Unit)? = null,
     onTrackClick: (SongItem, Int) -> Unit,
     onTrackMenuClick: (SongItem, Int) -> Unit,
     onTrackLongClick: ((SongItem) -> Unit)? = null,
@@ -190,6 +194,19 @@ fun PlaylistContent(
     val isPlayingState = rememberUpdatedState(isPlaying)
     val canEdit = playlist?.canEdit == true
     val onAddSong = onAddSong.takeIf { canEdit }
+    // Fork: Add a song is a round button next to the search button (it used to float over the last songs).
+    val addSongButton: (@Composable () -> Unit)? =
+        onAddSong?.takeIf { !selectionActive }?.let { addSong ->
+            {
+                FilledTonalIconButton(
+                    onClick = addSong,
+                    modifier = Modifier.tvFocusHighlight(CircleShape),
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(MetrolistIcons.Filled.Add, stringResource(Res.string.add_a_song))
+                }
+            }
+        }
     val onEdit = onEdit.takeIf { canEdit }
     val headerPlaylist = remember(playlist, artworkSongs) { playlist?.withLocalArtwork(artworkSongs) }
     val reportedSongCount = playlist?.songCount?.takeIf { it.isNotBlank() }
@@ -333,7 +350,7 @@ fun PlaylistContent(
                         1 + (if (header != null) 1 else 0) +
                             (
                                 if (loadingHeader == null &&
-                                    (orderControls != null || aboveOrderControls != null || searchEnabled || isSearchOpen)
+                                    (orderControls != null || aboveOrderControls != null || searchEnabled || isSearchOpen || addSongButton != null)
                                 ) {
                                     1
                                 } else {
@@ -438,6 +455,7 @@ fun PlaylistContent(
                                         loadingHeader()
                                     } else {
                                         PlaylistHeader(
+                                            infoCardCorner = onAddToLibrary?.let { favorite -> { CollectionFavoriteCornerButton(isFavorite, favorite) } },
                                             modifier = Modifier.onSecondaryClick(onMoreOptions),
                                             playlist = headerPlaylist,
                                             onEdit = onEdit,
@@ -457,7 +475,9 @@ fun PlaylistContent(
                                                             shuffleLabel = text.shuffle,
                                                             showPlayback = showPlayback,
                                                             isFavorite = isFavorite,
-                                                            onFavorite = onAddToLibrary,
+                                                            // Fork: the like button sits in the info card's corner instead.
+                                                            onFavorite = null,
+                                                            onSmartShuffle = onSmartShuffle,
                                                             buttonHeight = 48.dp,
                                                         )
                                                     }
@@ -471,7 +491,7 @@ fun PlaylistContent(
                             secondPane = {
                                 Column(modifier = Modifier.fillMaxSize()) {
                                     if (loadingHeader == null &&
-                                        (orderControls != null || aboveOrderControls != null || searchEnabled || isSearchOpen)
+                                        (orderControls != null || aboveOrderControls != null || searchEnabled || isSearchOpen || addSongButton != null)
                                     ) {
                                         InlineSearchRow(
                                             onSearchToggle = toggleSearch.takeIf { searchEnabled && !reorderMode && searchOpen == null },
@@ -481,6 +501,7 @@ fun PlaylistContent(
                                             onClose = toggleSearch,
                                             orderControls = orderControls,
                                             aboveOrderControls = aboveOrderControls,
+                                            trailingButton = addSongButton,
                                         )
                                     }
 
@@ -638,6 +659,7 @@ fun PlaylistContent(
                                         loadingHeader()
                                     } else {
                                         PlaylistHeader(
+                                            infoCardCorner = onAddToLibrary?.let { favorite -> { CollectionFavoriteCornerButton(isFavorite, favorite) } },
                                             modifier = Modifier.onSecondaryClick(onMoreOptions),
                                             playlist = headerPlaylist,
                                             titleModifier =
@@ -664,7 +686,9 @@ fun PlaylistContent(
                                                             shuffleLabel = text.shuffle,
                                                             showPlayback = showPlayback,
                                                             isFavorite = isFavorite,
-                                                            onFavorite = onAddToLibrary,
+                                                            // Fork: the like button sits in the info card's corner instead.
+                                                            onFavorite = null,
+                                                            onSmartShuffle = onSmartShuffle,
                                                             buttonHeight = 40.dp,
                                                         )
                                                     }
@@ -677,7 +701,7 @@ fun PlaylistContent(
                             }
 
                             if (loadingHeader == null &&
-                                (orderControls != null || aboveOrderControls != null || searchEnabled || isSearchOpen)
+                                (orderControls != null || aboveOrderControls != null || searchEnabled || isSearchOpen || addSongButton != null)
                             ) {
                                 item(key = "order_controls") {
                                     Box(itemModifier.then(controlsModifier)) {
@@ -689,6 +713,7 @@ fun PlaylistContent(
                                             onClose = toggleSearch,
                                             orderControls = orderControls,
                                             aboveOrderControls = aboveOrderControls,
+                                            trailingButton = addSongButton,
                                         )
                                     }
                                 }
@@ -803,22 +828,6 @@ fun PlaylistContent(
                     }
                 }
             }
-        }
-        if (onAddSong != null) {
-            ScrollingAddButton(
-                label = stringResource(Res.string.add_a_song),
-                onClick = onAddSong,
-                state = rememberScrollingFabState(activeListState),
-                visible = !isSearchOpen && !selectionActive,
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(
-                            end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
-                            bottom =
-                                contentPadding.calculateBottomPadding() + 16.dp,
-                        ),
-            )
         }
         if (isLoading) {
             ContainedLoadingIndicator(

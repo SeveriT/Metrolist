@@ -47,13 +47,15 @@ private fun useAnchoredPopup(expanded: Boolean): Boolean {
 fun FabMenuPopup(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
+    // Fork: for a button near the top of the screen, open downward when there is room.
+    openBelow: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (useAnchoredPopup(expanded)) {
         PopupVisibility(expanded) {
             val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
             val positionProvider =
-                remember(gap) {
+                remember(gap, openBelow) {
                     object : PopupPositionProvider {
                         override fun calculatePosition(
                             anchorBounds: IntRect,
@@ -70,7 +72,9 @@ fun FabMenuPopup(
                                     anchorBounds.left
                                 }
                             val y =
-                                if (anchorBounds.top - gap - popupContentSize.height >= 0) {
+                                if (openBelow && anchorBounds.bottom + gap + popupContentSize.height <= windowSize.height) {
+                                    anchorBounds.bottom + gap
+                                } else if (anchorBounds.top - gap - popupContentSize.height >= 0) {
                                     anchorBounds.top - gap - popupContentSize.height
                                 } else {
                                     anchorBounds.bottom + gap

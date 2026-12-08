@@ -54,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,6 +75,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.getString
 import timber.log.Timber
 
@@ -281,6 +283,10 @@ class PlayerConnection(
 
     private val _shuffleModeEnabled = MutableStateFlow(false)
     override val shuffleModeEnabled: StateFlow<Boolean> = _shuffleModeEnabled.asStateFlow()
+
+    // Fork: Smart shuffle, the shuffle button's third state.
+    private val _smartShuffleEnabled = MutableStateFlow(false)
+    override val smartShuffleEnabled: StateFlow<Boolean> = _smartShuffleEnabled.asStateFlow()
 
     private val _repeatMode = MutableStateFlow(0)
     override val repeatMode: StateFlow<Int> = _repeatMode.asStateFlow()
@@ -686,6 +692,9 @@ class PlayerConnection(
             service.shuffleModeEnabled.collect { _shuffleModeEnabled.value = it }
         }
         scope.launch {
+            service.smartShuffleEnabled.collect { _smartShuffleEnabled.value = it }
+        }
+        scope.launch {
             player.playbackStateFlow.collect {
                 _playbackState.value =
                     when (it) {
@@ -1022,6 +1031,33 @@ class PlayerConnection(
             songsOnly = songsOnly,
             startVideo = false,
         )
+    }
+
+    /**
+     * Fork: starts [songs] (a playlist or album) shuffled and then in Smart shuffle, once the service has
+     * switched to the new queue.
+     */
+    fun smartShuffleQueue(
+        songs: List<SongItem>,
+        queueTitle: String? = null,
+        playlistPage: PlaylistPage? = null,
+    ) {
+        val previousSession = musicService?.queueSessionId
+        shuffleQueue(songs, queueTitle, finite = true, playlistPage = playlistPage)
+        scope.launch {
+            withTimeoutOrNull(10_000L) {
+                while (true) {
+                    val service = musicService
+                    if (service != null && service.queueSessionId != previousSession &&
+                        service.player.isShuffleEnabled && service.canSmartShuffle()
+                    ) {
+                        service.setSmartShuffle(true)
+                        break
+                    }
+                    delay(100L)
+                }
+            }
+        }
     }
 
     fun playQueue(
@@ -1397,6 +1433,19 @@ class PlayerConnection(
             return
         }
         val service = musicService
+        // Fork: Off -> Shuffle -> Smart shuffle (playlists and albums) -> Off.
+        if (service != null) {
+            if (service.smartShuffleEnabled.value) {
+                service.setSmartShuffle(false)
+                service.media3Player?.shuffleModeEnabled = false
+                _shuffleModeEnabled.value = false
+                return
+            }
+            if (service.player.isShuffleEnabled && service.canSmartShuffle()) {
+                service.setSmartShuffle(true)
+                return
+            }
+        }
         _shuffleModeEnabled.value =
             if (service != null) {
                 val enabled = !service.player.isShuffleEnabled

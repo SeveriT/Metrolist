@@ -27,17 +27,24 @@ import com.metrolist.shared.playback.MusicQueueSnapshot
 import com.metrolist.shared.playback.PlaybackSeekSource
 import com.metrolist.shared.playback.QUEUE_SOURCE_AUTO_MIX
 import com.metrolist.shared.playback.QUEUE_SOURCE_RECOMMENDED
+import com.metrolist.shared.playback.QUEUE_SOURCE_SMART_SHUFFLE
 import com.metrolist.shared.playback.isAutoMixQueueSource
 import com.metrolist.shared.playback.isRecommendationGeneratedQueueSource
 import com.metrolist.shared.playback.isRecommendedQueueSource
+import com.metrolist.shared.playback.isSmartShuffleQueueSource
 import com.metrolist.shared.settings.BlockedContent
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,8 +58,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.time.Duration.Companion.milliseconds
 
 internal class AndroidQueueCoordinator(
     private val context: Context,
@@ -337,6 +342,14 @@ internal class AndroidQueueCoordinator(
             player.restoreQueue(restoredQueue)
             pendingRestorePosition.restore(currentQueueEntryKey(), restoredPosition)
             _shuffleModeEnabled.value = player.isShuffleEnabled
+            // Fork: a restored queue with mixed-in recommendations is still in Smart shuffle.
+            if (player.isShuffleEnabled &&
+                restoredSongs.drop(restoredQueue.currentIndex + 1).any { it.queueSourceTitle.isSmartShuffleQueueSource() }
+            ) {
+                isSmartShuffleQueue = true
+                _smartShuffleEnabled.value = true
+                watchSmartShuffle()
+            }
             _repeatMode.value = if (restoreModes) state.repeatMode else Player.REPEAT_MODE_OFF
             player.seekTo(restoredPosition, PlaybackSeekSource("queue_restore", mapOf("reason" to "saved_queue")))
             true
@@ -381,6 +394,13 @@ internal class AndroidQueueCoordinator(
         queueTitleState.value = queueTitle
         queueChipsState.value = emptyList()
         isFiniteQueue = finite
+        // Fork: Smart shuffle belongs to one playlist or album.
+        smartShuffleJob?.cancel()
+        smartShuffleJob = null
+        smartShuffleWatchJob?.cancel()
+        smartShuffleWatchJob = null
+        _smartShuffleEnabled.value = false
+        isSmartShuffleQueue = finite
         isRadioQueue = false
         isExplicitRadioQueue = false
         radioQueueContinuation = null
@@ -390,6 +410,101 @@ internal class AndroidQueueCoordinator(
         queuedSongIds.clear()
         seedSongId?.let { queuedSongIds.add(it) }
         onSessionReset()
+    }
+
+    // ---- Fork: Smart shuffle -----------------------------------------------------------------
+    // The shuffle button goes Off -> Shuffle -> Smart shuffle on playlists and albums: the shuffled queue
+    // gets one YouTube Music recommendation (radios seeded from the playlist's own songs) after every
+    // Settings.smartShuffleEvery (2-5, default 3) of its songs.
+
+    private val _smartShuffleEnabled = MutableStateFlow(false)
+    val smartShuffleEnabled: StateFlow<Boolean> = _smartShuffleEnabled.asStateFlow()
+    private var smartShuffleJob: Job? = null
+    private var smartShuffleWatchJob: Job? = null
+    private var isSmartShuffleQueue = false
+
+    fun canSmartShuffle(): Boolean = isSmartShuffleQueue && !isRadioQueue && player.songQueue.value.size > 1
+
+    fun enableSmartShuffle() {
+        if (_smartShuffleEnabled.value || !canSmartShuffle()) return
+        _smartShuffleEnabled.value = true
+        val sessionId = queueSessionId
+        smartShuffleJob?.cancel()
+        smartShuffleJob = scope.launch { fillSmartShuffle(sessionId) }
+        watchSmartShuffle()
+    }
+
+    fun disableSmartShuffle() {
+        smartShuffleJob?.cancel()
+        smartShuffleJob = null
+        smartShuffleWatchJob?.cancel()
+        smartShuffleWatchJob = null
+        if (!_smartShuffleEnabled.value) return
+        _smartShuffleEnabled.value = false
+        player.removeSmartShuffleSongs()
+        onSave()
+    }
+
+    // Shuffle switched off some other way (e.g. from the notification) ends Smart shuffle too.
+    private fun watchSmartShuffle() {
+        smartShuffleWatchJob?.cancel()
+        smartShuffleWatchJob =
+            scope.launch {
+                player.shuffleEnabled.collect { enabled -> if (!enabled) disableSmartShuffle() }
+            }
+    }
+
+    private suspend fun fillSmartShuffle(sessionId: Long) {
+        fun isOwn(song: SongItem) =
+            !song.queueSourceTitle.isRecommendationGeneratedQueueSource() && !song.queueSourceTitle.isSmartShuffleQueueSource()
+        val state = player.queueState.value
+        val upcomingOwn = state.entries.drop(state.currentIndex + 1).count { isOwn(it.song) }
+        val every = Settings.shared.smartShuffleEvery.coerceIn(2, 5)
+        val wanted = (upcomingOwn / every).coerceAtMost(SMART_SHUFFLE_MAX_SONGS)
+        if (wanted == 0) return
+        val queue = player.songQueue.value
+        val known = queue.mapTo(mutableSetOf(), SongItem::id)
+        val seeds = queue.filter(::isOwn).map(SongItem::id).distinct().shuffled().take(SMART_SHUFFLE_MAX_SEEDS)
+        // All radios at once: one after another took long enough for several songs to play first.
+        val pages =
+            withQueueLoading {
+                coroutineScope {
+                    seeds
+                        .map { seed ->
+                            async(Dispatchers.IO) {
+                                try {
+                                    seed to GlobalYouTubeRepository.instance.startRadioQueue(seed)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Timber.tag(TAG).w("Smart shuffle radio failed type=%s", e::class.simpleName)
+                                    null
+                                }
+                            }
+                        }.awaitAll()
+                        .filterNotNull()
+                }
+            }
+        if (sessionId != queueSessionId || !_smartShuffleEnabled.value) return
+        val picked = mutableListOf<SongItem>()
+        for ((seed, page) in pages) {
+            if (picked.size >= wanted) break
+            val songs =
+                buildRadioQueueRecommendations(
+                    songs = page.songs,
+                    queuedSongIds = known,
+                    generatedQueueSourceTitle = QUEUE_SOURCE_SMART_SHUFFLE,
+                    isBlocked = { song -> isSongBlocked(song.id) },
+                    songsOnly = player.queueSnapshots.value.recommendationsSongsOnly,
+                ).filterNot { it.id == seed }
+                    .take(SMART_SHUFFLE_PER_SEED)
+            songs.forEach { known.add(it.id) }
+            picked += songs
+        }
+        if (picked.isEmpty() || sessionId != queueSessionId || !_smartShuffleEnabled.value) return
+        transitions.cancelNextTrackPreload()
+        player.insertSmartShuffle(picked.shuffled().take(wanted), every)
+        onSave()
     }
 
     fun setExplicitRadioQueue(explicitRadio: Boolean) {
@@ -1381,3 +1496,9 @@ internal class AndroidQueueCoordinator(
         }
     }
 }
+
+// Fork: Smart shuffle mixes in up to 60 recommendations, taking 5 from each of up to 15 radios seeded
+// from the playlist's songs.
+private const val SMART_SHUFFLE_MAX_SONGS = 60
+private const val SMART_SHUFFLE_MAX_SEEDS = 15
+private const val SMART_SHUFFLE_PER_SEED = 5

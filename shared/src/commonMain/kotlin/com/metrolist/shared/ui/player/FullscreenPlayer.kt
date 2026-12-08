@@ -616,6 +616,7 @@ private fun FullscreenControlsOverlay(
                                 isLyricsActive = uiState.isLyricsVisible,
                                 isQueueActive = uiState.isQueueVisible,
                                 isShuffled = uiState.isShuffleOn,
+                                isSmartShuffle = uiState.isSmartShuffleOn,
                                 onShuffleClick = onToggleShuffle.takeIf { canControlPlayback },
                                 onRepeatClick = onToggleRepeat.takeIf { canControlPlayback },
                                 repeatMode =
