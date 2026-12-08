@@ -9,6 +9,7 @@ A personal fork of [Metrolist](https://github.com/MetrolistGroup/Metrolist), the
 
 ## Changes in this fork
 
+- **Smart shuffle:** the shuffle button goes Off → Shuffle → Smart shuffle on playlists and albums, mixing YouTube Music recommendations in between your songs (how often is a setting). Album and playlist pages have a Smart button too.
 - **Add to playlist** button next to ⋮ in the player, in portrait and landscape. It fills with a check when the song is already in one of your playlists.
 - **Player layout:** the play and skip buttons sit centred between the progress bar and the bottom row, and Repeat comes before Lyrics in the button row
 - **Landscape player:** the progress bar sits at the vertical centre of the screen
