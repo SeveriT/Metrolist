@@ -402,7 +402,8 @@ class Settings(
     var showMiniplayer by preference(false)
     var videoViewerVisible by preference(VideoViewerVisibleKey, false)
     var playVideosInMiniPlayer by preference(PlayVideosInMiniPlayerKey, false)
-    var showMiniPlayerPlaylistButton by preference(ShowMiniPlayerPlaylistButtonKey, true)
+    // Fork: off by default; the player screen has its own Add to playlist button.
+    var showMiniPlayerPlaylistButton by preference(ShowMiniPlayerPlaylistButtonKey, false)
     var showMiniPlayerLikeButton by preference(ShowMiniPlayerLikeButtonKey, true)
     var showMiniPlayerSubscribeButton by preference(ShowMiniPlayerSubscribeButtonKey, false)
     var showExpressiveMiniPlayerPreviousButton by preference(ShowExpressiveMiniPlayerPreviousButtonKey, true)

@@ -24,11 +24,11 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -44,9 +44,7 @@ import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -151,7 +149,6 @@ import com.metrolist.shared.state.UploadNotificationState
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.AlertDialog
 import com.metrolist.shared.ui.components.ChipShelf
-import com.metrolist.shared.ui.components.FabMenuPopup
 import com.metrolist.shared.ui.components.LibraryItemContainer
 import com.metrolist.shared.ui.components.PlaylistDeleteConfirmation
 import com.metrolist.shared.ui.components.PopupVisibility
@@ -174,6 +171,7 @@ import com.metrolist.shared.ui.tv.tvFocusHighlight
 import com.metrolist.shared.utils.ShareUrls
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -233,7 +231,6 @@ fun LibraryScreen(
             }
         }
     }
-    var showNewPlaylistMenu by remember { mutableStateOf(false) }
     var selectedFilter by
         remember {
             mutableStateOf(
@@ -294,48 +291,19 @@ fun LibraryScreen(
     var observedOffline by remember { mutableStateOf(!networkAvailable) }
     val hiddenItemKeys = remember(hiddenItemVersion, contentFilterVersion) { HiddenLibraryItems.keys() }
     val miniPlayerInset = LocalMiniPlayerBottomInset.current
-    // Fork: New playlist as a round button next to Library's search button, styled like it.
-    val newPlaylistButton: @Composable () -> Unit = {
-        Box {
-            FilledTonalIconButton(
-                onClick = { showNewPlaylistMenu = true },
-                modifier = Modifier.size(40.dp).tvFocusHighlight(CircleShape),
-                colors =
-                    IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ),
-                shapes = IconButtonDefaults.shapes(),
-            ) {
-                Icon(MetrolistIcons.Filled.Add, contentDescription = stringResource(Res.string.new_playlist))
-            }
-            FabMenuPopup(
-                expanded = rootActive && showNewPlaylistMenu,
-                onDismissRequest = { showNewPlaylistMenu = false },
-                openBelow = true,
-            ) {
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                    DropdownMenuItem(
-                        modifier = Modifier.tvFocusHighlight(groupedMenuItemShapes(0, 2).shape).navigationPopupSource(),
-                        text = { Text(stringResource(Res.string.create_playlist)) },
-                        shape = groupedMenuItemShapes(0, 2).shape,
-                        onClick = {
-                            showNewPlaylistMenu = false
-                            remoteCreationAvailable = GlobalYouTubeRepository.instance.canManagePlaylists()
-                            createLocally = !remoteCreationAvailable
-                            showCreateDialog = true
-                        },
-                    )
-                    DropdownMenuItem(
-                        modifier = Modifier.tvFocusHighlight(groupedMenuItemShapes(1, 2).shape),
-                        text = { Text(stringResource(Res.string.import_playlist)) },
-                        shape = groupedMenuItemShapes(1, 2).shape,
-                        onClick = {
-                            showNewPlaylistMenu = false
-                            onNavigateToPlaylistImport()
-                        },
-                    )
+    // Fork: Create / Import playlist come from the navbar's + button (LibraryNewPlaylistMenuItems).
+    val currentOnNavigateToPlaylistImport by rememberUpdatedState(onNavigateToPlaylistImport)
+    LaunchedEffect(rootActive) {
+        if (!rootActive) return@LaunchedEffect
+        LibraryNewPlaylistEvents.requests.collect { request ->
+            when (request) {
+                LibraryNewPlaylistRequest.CREATE -> {
+                    remoteCreationAvailable = GlobalYouTubeRepository.instance.canManagePlaylists()
+                    createLocally = !remoteCreationAvailable
+                    showCreateDialog = true
                 }
+
+                LibraryNewPlaylistRequest.IMPORT -> currentOnNavigateToPlaylistImport()
             }
         }
     }
@@ -562,7 +530,6 @@ fun LibraryScreen(
                 }
             } else {
                 LibraryContent(
-                    searchTrailingContent = newPlaylistButton,
                     presentation = viewModel.shared.presentation,
                     text = libraryContentText(),
                     items = uiState.items,
@@ -889,7 +856,7 @@ fun LibraryScreen(
             ) { content() }
         }
 
-        // Fork: New playlist is a round button next to the search button (see newPlaylistButton).
+        // Fork: New playlist is the navbar's + button (see LibraryNewPlaylistMenuItems).
 
     }
 
@@ -1064,4 +1031,35 @@ private fun PlaylistNameDialog(
             }
         },
     )
+}
+
+// Fork: the navbar's + button on Library opens these; the choice goes to LibraryScreen.
+internal enum class LibraryNewPlaylistRequest { CREATE, IMPORT }
+
+internal object LibraryNewPlaylistEvents {
+    val requests = MutableSharedFlow<LibraryNewPlaylistRequest>(extraBufferCapacity = 1)
+}
+
+@Composable
+internal fun ColumnScope.LibraryNewPlaylistMenuItems(dismiss: () -> Unit) {
+    DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+        DropdownMenuItem(
+            modifier = Modifier.tvFocusHighlight(groupedMenuItemShapes(0, 2).shape).navigationPopupSource(),
+            text = { Text(stringResource(Res.string.create_playlist)) },
+            shape = groupedMenuItemShapes(0, 2).shape,
+            onClick = {
+                dismiss()
+                LibraryNewPlaylistEvents.requests.tryEmit(LibraryNewPlaylistRequest.CREATE)
+            },
+        )
+        DropdownMenuItem(
+            modifier = Modifier.tvFocusHighlight(groupedMenuItemShapes(1, 2).shape),
+            text = { Text(stringResource(Res.string.import_playlist)) },
+            shape = groupedMenuItemShapes(1, 2).shape,
+            onClick = {
+                dismiss()
+                LibraryNewPlaylistEvents.requests.tryEmit(LibraryNewPlaylistRequest.IMPORT)
+            },
+        )
+    }
 }

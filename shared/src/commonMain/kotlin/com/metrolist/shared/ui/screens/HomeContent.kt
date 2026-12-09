@@ -46,6 +46,7 @@ import androidx.compose.material3.carousel.CarouselItemDrawInfo
 import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -108,6 +109,7 @@ import com.metrolist.shared.ui.components.DesktopHorizontalScrollControls
 import com.metrolist.shared.ui.components.GenreCard
 import com.metrolist.shared.ui.components.SectionTitle
 import com.metrolist.shared.ui.components.SpeedDialGrid
+import com.metrolist.shared.ui.components.SpeedDialRemote
 import com.metrolist.shared.ui.components.VideoShelf
 import com.metrolist.shared.ui.components.YTGridItem
 import com.metrolist.shared.ui.components.YTListItem
@@ -233,6 +235,16 @@ fun HomeContent(
         val horizontalShelves = prefersHorizontalShelves(maxWidth, maxHeight)
         val effectiveShelves =
             shelves ?: (shelfCache ?: localShelfCache).build(uiState, text, maxWidth)
+
+        // Fork: the navbar's shuffle button rolls the Speed Dial; scroll up to it when it's off screen.
+        val hasSpeedDial = effectiveShelves.any { it.style == HomeShelfStyle.SPEED_DIAL && it.items.isNotEmpty() }
+        DisposableEffect(hasSpeedDial) {
+            SpeedDialRemote.available = hasSpeedDial
+            onDispose { SpeedDialRemote.available = false }
+        }
+        LaunchedEffect(SpeedDialRemote.rollRequested) {
+            if (SpeedDialRemote.rollRequested && SpeedDialRemote.gridsShown == 0) listState.animateScrollToItem(0)
+        }
 
         DragScrollableColumn(
             state = listState,

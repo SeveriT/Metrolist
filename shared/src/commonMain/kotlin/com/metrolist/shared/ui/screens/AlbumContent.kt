@@ -59,6 +59,7 @@ import com.metrolist.shared.ui.components.AlbumHeader
 import com.metrolist.shared.ui.components.CollectionFavoriteCornerButton
 import com.metrolist.shared.ui.components.CollectionHeaderHorizontalPadding
 import com.metrolist.shared.ui.components.CollectionHeaderNavigation
+import com.metrolist.shared.ui.components.CollectionPlayRemote
 import com.metrolist.shared.ui.components.GroupedListItem
 import com.metrolist.shared.ui.components.InlineSearchRow
 import com.metrolist.shared.ui.components.LazyListScrollbar
@@ -181,6 +182,8 @@ fun AlbumContent(
         remember(sortedSongs, effectiveQuery, songMetadataRevision) {
             sortedSongs.filterForPlaylistSearch(effectiveQuery)
         }
+    // Fork: the navbar's Play button plays the album like the header's Play.
+    CollectionPlayRemote.Register { onPlayAll(displayedSongs) }
     val orderText =
         playlistOrderControlsText().let { base ->
             base.copy(

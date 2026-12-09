@@ -70,6 +70,7 @@ import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.CollectionFavoriteCornerButton
 import com.metrolist.shared.ui.components.CollectionHeaderHorizontalPadding
 import com.metrolist.shared.ui.components.CollectionHeaderNavigation
+import com.metrolist.shared.ui.components.CollectionPlayRemote
 import com.metrolist.shared.ui.components.ContainedLoadingIndicator
 import com.metrolist.shared.ui.components.GroupedListItem
 import com.metrolist.shared.ui.components.InlineSearchRow
@@ -194,6 +195,8 @@ fun PlaylistContent(
     val isPlayingState = rememberUpdatedState(isPlaying)
     val canEdit = playlist?.canEdit == true
     val onAddSong = onAddSong.takeIf { canEdit }
+    // Fork: the navbar's Play button plays the playlist like the header's Play.
+    CollectionPlayRemote.Register(onPlayAll)
     // Fork: Add a song is a round button next to the search button (it used to float over the last songs).
     val addSongButton: (@Composable () -> Unit)? =
         onAddSong?.takeIf { !selectionActive }?.let { addSong ->

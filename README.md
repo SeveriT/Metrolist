@@ -15,6 +15,7 @@ A personal fork of [Metrolist](https://github.com/MetrolistGroup/Metrolist), the
 - **Landscape player:** the progress bar sits at the vertical centre of the screen
 - **Fullscreen lyrics:** the ··· button becomes Next track
 - A shorter progress bar handle
+- **Navbar like Overclock and Overtime:** Home, Library and Search in one pill with an action button beside it, as wide as the mini player: a Speed Dial dice on Home, New playlist on Library, Play on albums and playlists. Search has no navbar, sound recognition replaces Home's shuffle button, and the mini player's Add to playlist button is off by default
 - **Home, Library and Search stay visible** while browsing albums, artists, playlists, search results and more, so getting back takes one tap instead of several back swipes
 - The in-app updater is off, because these builds are signed with a different key than the official ones
 

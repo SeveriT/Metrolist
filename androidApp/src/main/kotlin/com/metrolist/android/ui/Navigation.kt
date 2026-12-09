@@ -34,24 +34,32 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.metrolist.android.ui.screens.LibraryNewPlaylistMenuItems
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.filter_library
 import com.metrolist.shared.generated.resources.home
 import com.metrolist.shared.generated.resources.listen_together
 import com.metrolist.shared.generated.resources.menu_history
 import com.metrolist.shared.generated.resources.mysterious_fourth_tab
+import com.metrolist.shared.generated.resources.new_playlist
+import com.metrolist.shared.generated.resources.play
 import com.metrolist.shared.generated.resources.recognize_nearby_music
 import com.metrolist.shared.generated.resources.search
 import com.metrolist.shared.generated.resources.settings
+import com.metrolist.shared.generated.resources.shuffle
 import com.metrolist.shared.generated.resources.statistics
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.LocalIsTv
+import com.metrolist.shared.ui.components.CollectionPlayRemote
+import com.metrolist.shared.ui.components.SpeedDialDiceButton
+import com.metrolist.shared.ui.components.SpeedDialRemote
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.navigation.AdaptiveLayout
 import com.metrolist.shared.ui.navigation.AdaptiveNavigationItem
 import com.metrolist.shared.ui.navigation.AdaptiveNavigationScaffold
+import com.metrolist.shared.ui.navigation.FloatingNavAction
 import com.metrolist.shared.ui.navigation.LocalUseDesktopUi
 import com.metrolist.shared.ui.navigation.NavigationState
 import com.metrolist.shared.ui.navigation.Navigator
@@ -59,11 +67,11 @@ import com.metrolist.shared.ui.navigation.Screen
 import com.metrolist.shared.ui.navigation.isNavigationBar
 import com.metrolist.shared.ui.navigation.visibleSidebarScreens
 import com.metrolist.shared.ui.tv.tvFocusHighlight
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Duration.Companion.milliseconds
 
 val Screen.labelRes: StringResource?
     get() =
@@ -156,6 +164,8 @@ fun MetrolistNavigationScaffold(
     val recognizeNearbyMusic = stringResource(Res.string.recognize_nearby_music)
     val usesNavigationRail = !navigationSuiteType.isNavigationBar
     val itemFocusRequesters = remember(screens) { screens.map { FocusRequester() } }
+    // Fork: the action button next to the pill (Speed Dial shuffle on Home, New playlist on Library).
+    val floatingAction = if (useFloatingNavigation) floatingNavAction(navigationState.currentRoute) else null
 
     fun searchLongPressModifier(screen: Screen): Modifier =
         if (screen == Screen.Search && Settings.shared.voiceSearchEnabled) {
@@ -207,6 +217,8 @@ fun MetrolistNavigationScaffold(
         floatingNavigation = useFloatingNavigation,
         onFloatingNavigationOccupiedHeightChanged = onFloatingNavigationOccupiedHeightChanged,
         floatingSeparateKey = Screen.Search.takeIf { it in screens },
+        floatingAction = floatingAction,
+        showFloatingActionSlot = useFloatingNavigation,
         navigationSuiteType = navigationSuiteType,
         navigationSuiteColors =
             NavigationSuiteDefaults.colors(
@@ -248,6 +260,57 @@ fun MetrolistNavigationScaffold(
         },
         content = { content() },
     )
+}
+
+// Fork: what the button next to the floating pill does on each screen; null leaves its spot empty.
+@Composable
+private fun floatingNavAction(route: Any?): FloatingNavAction? {
+    val shuffle = stringResource(Res.string.shuffle)
+    val newPlaylist = stringResource(Res.string.new_playlist)
+    val play = stringResource(Res.string.play)
+    val collectionPlay = CollectionPlayRemote.play
+    return when (route) {
+        Screen.Home ->
+            if (SpeedDialRemote.available) {
+                remember(shuffle) {
+                    FloatingNavAction(
+                        key = "home_shuffle",
+                        icon = MetrolistIcons.Rounded.Shuffle,
+                        contentDescription = shuffle,
+                        onClick = SpeedDialRemote::roll,
+                        content = { buttonModifier ->
+                            SpeedDialDiceButton(onClick = SpeedDialRemote::roll, modifier = buttonModifier)
+                        },
+                    )
+                }
+            } else {
+                null
+            }
+
+        Screen.Library ->
+            remember(newPlaylist) {
+                FloatingNavAction(
+                    key = "library_new_playlist",
+                    icon = MetrolistIcons.Filled.Add,
+                    contentDescription = newPlaylist,
+                    menu = { dismiss -> LibraryNewPlaylistMenuItems(dismiss) },
+                )
+            }
+
+        is Screen.Album, is Screen.Playlist, is Screen.AutoPlaylist ->
+            collectionPlay?.let { onPlay ->
+                remember(play, onPlay) {
+                    FloatingNavAction(
+                        key = "collection_play",
+                        icon = MetrolistIcons.Filled.PlayArrow,
+                        contentDescription = play,
+                        onClick = onPlay,
+                    )
+                }
+            }
+
+        else -> null
+    }
 }
 
 private fun floatingNavigationItems(): List<Screen> =

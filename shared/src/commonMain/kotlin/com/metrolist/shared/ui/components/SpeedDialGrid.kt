@@ -9,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.ScrollableDefaults
@@ -45,22 +46,27 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.toPath
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -126,8 +132,24 @@ import com.metrolist.shared.ui.utils.artistArtworkShape
 import com.metrolist.shared.ui.utils.carouselScroll
 import com.metrolist.shared.utils.isDesktop
 import com.metrolist.shared.viewmodels.shouldShowSpeedDialSurprise
-import org.jetbrains.compose.resources.stringResource
 import kotlin.math.floor
+import org.jetbrains.compose.resources.stringResource
+
+/** Fork: lets the navbar's shuffle button on Home roll the Speed Dial dice. */
+object SpeedDialRemote {
+    /** True while Home has a Speed Dial with something to roll. */
+    var available by mutableStateOf(false)
+    internal var rollRequested by mutableStateOf(false)
+    internal var gridsShown by mutableIntStateOf(0)
+
+    // Mirrors the grid's dice so the navbar button shows the same face and roll.
+    internal var face by mutableIntStateOf(5)
+    internal var rollProgress by mutableFloatStateOf(0f)
+
+    fun roll() {
+        rollRequested = true
+    }
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -172,6 +194,29 @@ fun SpeedDialGrid(
     var highlightedItemKey by remember { mutableStateOf<String?>(null) }
     var diceFace by remember { mutableStateOf(5) }
     val playbackController = LocalPlaybackController.current
+    val currentEnabledItems by rememberUpdatedState(enabledItems)
+
+    // Fork: the navbar's dice button mirrors this dice's face and roll.
+    SideEffect { SpeedDialRemote.face = diceFace }
+    LaunchedEffect(Unit) {
+        snapshotFlow { rollProgress.value }.collect { SpeedDialRemote.rollProgress = it }
+    }
+
+    // Fork: rolls requested from the navbar's dice button.
+    DisposableEffect(Unit) {
+        SpeedDialRemote.gridsShown++
+        onDispose { SpeedDialRemote.gridsShown-- }
+    }
+    LaunchedEffect(SpeedDialRemote.rollRequested, rootActive) {
+        if (!SpeedDialRemote.rollRequested || !rootActive) return@LaunchedEffect
+        SpeedDialRemote.rollRequested = false
+        if (pendingRoll == null) {
+            currentEnabledItems.randomOrNull()?.let { item ->
+                haptics.perform(HapticEvent.DICE_ROLL)
+                pendingRoll = SpeedDialRollSelection(item)
+            }
+        }
+    }
 
     LaunchedEffect(rootActive, isLandscape, pendingRoll) {
         val request = pendingRoll ?: return@LaunchedEffect
@@ -605,6 +650,74 @@ private fun Dice(
         }
     }
 }
+
+/**
+ * Fork: the navbar's button on Home, drawn like the Speed Dial dice (rounded square that morphs into a cookie,
+ * pips that spin) and rolling together with it.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun SpeedDialDiceButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    shadowElevation: Dp = 6.dp,
+) {
+    val scheme = MaterialTheme.motionScheme
+    val motionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+    val motion = remember(scheme, motionScale) { SpeedDialRollMotion(scheme, motionScale > 0f) }
+    val rollFrame = motion.frame(SpeedDialRemote.rollProgress)
+    var widthPx by remember { mutableIntStateOf(0) }
+    val cornerPx = with(LocalDensity.current) { DiceButtonCornerRadius.toPx() }
+    val morph =
+        remember(widthPx, cornerPx) {
+            val rounding = if (widthPx > 0) (cornerPx * 2f / widthPx).coerceAtMost(1f) else 0f
+            Morph(RoundedPolygon.rectangle(rounding = CornerRounding(rounding)).normalized(), MaterialShapes.Cookie4Sided)
+        }
+    val shape =
+        remember(morph, rollFrame.morph) {
+            GenericShape { size, _ ->
+                addPath(morph.toPath(rollFrame.morph))
+                transform(Matrix().apply { scale(size.width, size.height) })
+            }
+        }
+    val surpriseLabel = stringResource(Res.string.speed_dial_surprise_action)
+
+    Box(
+        modifier =
+            modifier
+                .onSizeChanged { widthPx = it.width }
+                .shadow(shadowElevation, shape)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.primary)
+                .focusedItemBorder(shape)
+                .semantics { contentDescription = surpriseLabel }
+                .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        AnimatedContent(
+            targetState = SpeedDialRemote.face,
+            modifier =
+                Modifier.graphicsLayer {
+                    rotationZ = rollFrame.rotation
+                    scaleX = rollFrame.scaleX
+                    scaleY = rollFrame.scaleY
+                },
+            transitionSpec = {
+                fadeIn(motion.effectsSpec).togetherWith(fadeOut(motion.effectsSpec))
+            },
+            contentAlignment = Alignment.Center,
+            label = "navDiceFace",
+        ) { diceFace ->
+            DiceFace(
+                face = diceFace,
+                modifier = Modifier.fillMaxSize(),
+                dotColor = MaterialTheme.colorScheme.onPrimary,
+            )
+        }
+    }
+}
+
+private val DiceButtonCornerRadius = 18.dp // same rounding as the other navbar buttons (Overclock style)
 
 @Composable
 private fun DiceFace(

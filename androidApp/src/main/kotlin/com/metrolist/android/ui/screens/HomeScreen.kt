@@ -33,7 +33,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -80,9 +79,7 @@ import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.error_occurred
 import com.metrolist.shared.generated.resources.home_load_failed
 import com.metrolist.shared.generated.resources.home_offline_empty
-import com.metrolist.shared.generated.resources.no_playable_items
 import com.metrolist.shared.generated.resources.pin_to_speed_dial
-import com.metrolist.shared.generated.resources.player_not_ready
 import com.metrolist.shared.generated.resources.recognize_music
 import com.metrolist.shared.generated.resources.refresh
 import com.metrolist.shared.generated.resources.refreshing
@@ -138,9 +135,6 @@ fun HomeScreen(
     scrollToTopEvents: Flow<Long> = emptyFlow(),
     viewModel: HomeViewModel = koinViewModel<HomeViewModel>(),
 ) {
-    val playerNotReadyText = stringResource(Res.string.player_not_ready)
-    val noPlayableItemsText = stringResource(Res.string.no_playable_items)
-    val shuffleText = stringResource(Res.string.shuffle)
 
     val rootActive = LocalRootContentActive.current
     val context = LocalContext.current
@@ -210,22 +204,6 @@ fun HomeScreen(
 
     val initialTvFocusRequester = remember { FocusRequester() }
     RequestTvFocus(initialTvFocusRequester, enabled = rootActive && !showTopRefreshIndicator)
-
-    fun shuffleHomeContent() {
-        if (playerConnection == null) {
-            Toast.makeText(context, playerNotReadyText, Toast.LENGTH_SHORT).show()
-            return
-        }
-        val songs = uiState.loadedHomeSongs().filter(isHomeItemEnabled)
-        if (songs.isEmpty()) {
-            Toast.makeText(context, noPlayableItemsText, Toast.LENGTH_SHORT).show()
-            return
-        }
-        playerConnection.shuffleQueue(
-            songs,
-            queueTitle = shuffleText,
-        )
-    }
 
     val homeContent: @Composable () -> Unit = {
         val sharedText = homeContentText()
@@ -408,24 +386,14 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    SmallFloatingActionButton(
+                    // Fork: shuffle moved to the navbar's dice button, so music recognition takes this spot.
+                    FloatingActionButton(
                         onClick = onNavigateToRecognition,
-                        shape = RoundedCornerShape(8.dp),
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        shape = RoundedCornerShape(12.dp),
                     ) {
                         Icon(
                             imageVector = MetrolistIcons.Outlined.AudioCapture,
                             contentDescription = stringResource(Res.string.recognize_music),
-                        )
-                    }
-                    FloatingActionButton(
-                        onClick = ::shuffleHomeContent,
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Icon(
-                            imageVector = MetrolistIcons.Rounded.Shuffle,
-                            contentDescription = stringResource(Res.string.shuffle),
                         )
                     }
                 }

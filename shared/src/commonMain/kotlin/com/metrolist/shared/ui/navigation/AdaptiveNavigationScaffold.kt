@@ -300,6 +300,9 @@ fun <T> AdaptiveNavigationScaffold(
     navigationVisible: Boolean = true,
     floatingNavigation: Boolean = false,
     floatingSeparateKey: T? = null,
+    // Fork: an action button next to the floating pill; showFloatingActionSlot keeps its space even when null.
+    floatingAction: FloatingNavAction? = null,
+    showFloatingActionSlot: Boolean = false,
     onFloatingNavigationHeightChanged: (Dp) -> Unit = {},
     onFloatingNavigationOccupiedHeightChanged: (Dp) -> Unit = {},
     navigationSuiteType: NavigationSuiteType = layout.navigationSuiteType,
@@ -422,6 +425,8 @@ fun <T> AdaptiveNavigationScaffold(
                                 separateKey = floatingSeparateKey,
                                 itemModifier = itemModifier,
                                 onBarHeightChanged = onFloatingNavigationHeightChanged,
+                                action = floatingAction,
+                                showActionSlot = showFloatingActionSlot,
                             )
                         }
                     }

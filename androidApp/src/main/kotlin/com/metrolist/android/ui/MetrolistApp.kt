@@ -840,7 +840,8 @@ fun MetrolistApp(
         // back to Home, Library or Search doesn't take several back swipes. Search results hide it only while typing.
         val shouldShowNavigationBar =
             (useDesktopUi || currentRoute in topLevelRoutes || currentRoute.keepsNavigationBar()) &&
-                !(currentRoute == Screen.Search && searchResultsVisible && isImeVisible)
+                // Fork: the phone layout has no navbar on Search.
+                !(currentRoute == Screen.Search && (!useDesktopUi || (searchResultsVisible && isImeVisible)))
         val usesDirectionalNavigation = isAndroidTv || isAutomotive
         val navigationSuiteType = adaptiveLayout.navigationSuiteType
         val useNavigationRail = !navigationSuiteType.isNavigationBar
