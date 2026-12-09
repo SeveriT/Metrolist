@@ -196,6 +196,7 @@ interface AndroidPlaybackPlayer {
 
     var onPreloadedPlaybackCommitted: ((SongItem, PlaybackResource) -> Unit)?
     var consumePreloadedNext: (() -> Boolean)?
+    var skipDuringCrossfade: (() -> Boolean)?
     var startPreloadedNextAtEof: ((Long) -> Unit)?
 
     fun skipToNext(resumePlayback: Boolean = wantsPlayback)
@@ -224,6 +225,13 @@ interface AndroidPlaybackPlayer {
     fun setVideoSurface(surface: Any?)
 
     fun clearVideoSurface(surface: Any? = null)
+
+    fun reconcileVideoSurfaceState() {}
+
+    fun updateCommittedSongMetadata(
+        expectedPlaybackInstanceId: Long,
+        song: SongItem,
+    ) {}
 
     fun getVideoSize(): VideoSize
 

@@ -186,6 +186,7 @@ import com.metrolist.shared.constants.PreferWordSyncedLyricsKey
 import com.metrolist.shared.constants.PromptContinuePlaybackKey
 import com.metrolist.shared.constants.QueuedYouTubeHistoryJsonKey
 import com.metrolist.shared.constants.RecentPlayedSearchSongsJsonKey
+import com.metrolist.shared.constants.ReplaceSystemPreviousWithLikeKey
 import com.metrolist.shared.constants.ResumeOnBluetoothConnectKey
 import com.metrolist.shared.constants.ResumeOnOpenModeKey
 import com.metrolist.shared.constants.SeekDurationSecondsKey
@@ -213,6 +214,10 @@ import com.metrolist.shared.constants.SleepTimerDefaultMinutesKey
 import com.metrolist.shared.constants.SliderTrackThicknessDpKey
 import com.metrolist.shared.constants.SlimNavBarKey
 import com.metrolist.shared.constants.SongShareLinkKey
+import com.metrolist.shared.constants.SonosphereEnabledKey
+import com.metrolist.shared.constants.SonosphereTokenKey
+import com.metrolist.shared.constants.SonosphereUseNowPlayingKey
+import com.metrolist.shared.constants.SonosphereUsernameKey
 import com.metrolist.shared.constants.SpeedDialArtworkRefreshTimesKey
 import com.metrolist.shared.constants.SpeedDialSurprisePinnedKey
 import com.metrolist.shared.constants.SponsorBlockEnabledKey
@@ -222,6 +227,12 @@ import com.metrolist.shared.constants.SupportPromptLaunchesKey
 import com.metrolist.shared.constants.SwipeToRemoveFromQueueKey
 import com.metrolist.shared.constants.SwipeToRemoveSongKey
 import com.metrolist.shared.constants.SwipeToSongKey
+import com.metrolist.shared.constants.TealAppPasswordKey
+import com.metrolist.shared.constants.TealDidKey
+import com.metrolist.shared.constants.TealEnabledKey
+import com.metrolist.shared.constants.TealHandleKey
+import com.metrolist.shared.constants.TealPdsUrlKey
+import com.metrolist.shared.constants.TealUseNowPlayingKey
 import com.metrolist.shared.constants.TempoPitchPresetsJsonKey
 import com.metrolist.shared.constants.TokenLoginWarningDismissedKey
 import com.metrolist.shared.constants.UpdateInstallMethodKey
@@ -535,6 +546,7 @@ class Settings(
     var seekExtraSeconds by preference(false)
     var seekDurationSeconds by preference(SeekDurationSecondsKey, 10)
     var pauseOnMute by preference(PauseOnMuteKey, false)
+    var replaceSystemPreviousWithLike by preference(ReplaceSystemPreviousWithLikeKey, false)
     var resumeOnBluetoothConnect by preference(ResumeOnBluetoothConnectKey, false)
     var stopMusicOnTaskClear by preference(true)
     var githubNTransformEnabled by preference(GitHubNTransformEnabledKey, false)
@@ -670,7 +682,7 @@ class Settings(
 
     var songCacheEnabled by preference(false)
     var maxSongCacheSize by preference(1024)
-    var cacheWholeSongWhilePlaying by preference(CacheWholeSongWhilePlayingKey, false)
+    var cacheWholeSongWhilePlaying by preference(CacheWholeSongWhilePlayingKey, true)
     var maxImageCacheSize by preference(512)
     var audioCacheLocation by preference("INTERNAL")
     var downloadLocation by preference("INTERNAL")
@@ -752,6 +764,16 @@ class Settings(
     var listenBrainzEnabled by preference(false)
     var listenBrainzUseNowPlaying by preference(true)
     var listenBrainzApiUrl by preference(ListenBrainzApiUrlKey, "")
+    var sonosphereToken by preference(SonosphereTokenKey, "")
+    var sonosphereUsername by preference(SonosphereUsernameKey, "")
+    var sonosphereEnabled by preference(SonosphereEnabledKey, false)
+    var sonosphereUseNowPlaying by preference(SonosphereUseNowPlayingKey, true)
+    var tealAppPassword by preference(TealAppPasswordKey, "")
+    var tealHandle by preference(TealHandleKey, "")
+    var tealDid by preference(TealDidKey, "")
+    var tealPdsUrl by preference(TealPdsUrlKey, "")
+    var tealEnabled by preference(TealEnabledKey, false)
+    var tealUseNowPlaying by preference(TealUseNowPlayingKey, true)
     var songShareLink by preference(SongShareLinkKey, SongShareLink.YOUTUBE_MUSIC.name)
     var pendingScrobblesJson by preference("[]")
     var corruptPendingScrobblesJson by preference("")

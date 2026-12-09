@@ -700,10 +700,9 @@ class MusicService :
                 scope = serviceScope,
                 musicVideoResolver = musicVideoResolver,
                 streamResolver = streamResolver,
-                withPlaybackLoading = { block -> withQueueLoading(isPlaybackLoading = true, block = block) },
                 fetchPlaybackResource = { song, wantVideo -> fetchPlaybackResource(song, wantVideo).resource },
                 onError = ::showPlaybackErrorToast,
-                isDownloaded = audioCacheManager::isDownloaded,
+                hasCachedAudio = audioCacheManager::hasCachedAudio,
             )
         player.onPreloadedPlaybackCommitted = videoMode::onPreloadedPlaybackCommitted
         automotiveLibrary = AutomotiveMediaLibrary(this, database)
@@ -1350,9 +1349,8 @@ class MusicService :
                             .build(),
                     ),
                 ).setSessionActivity(sessionActivityPendingIntent)
-                .setMediaButtonPreferences(
-                    ImmutableList.of(createLikeButton(), createRepeatButton(), createShuffleButton()),
-                ).build()
+                .setMediaButtonPreferences(createMediaButtonPreferences(Settings.shared.replaceSystemPreviousWithLike))
+                .build()
                 .also(::addSession)
                 .also { session ->
                     @Suppress("DEPRECATION")
@@ -1369,21 +1367,22 @@ class MusicService :
         serviceScope.launch {
             (application as App).startup.await()
             val startRadioLabel = getString(SharedRes.string.sharedStartRadio)
-            combine(player.currentSong, SongLikeState.likedSongsFlow, _repeatMode, _shuffleModeEnabled) { song, _, repeatMode, shuffle ->
-                listOf(song?.id, song?.id?.let(SongLikeState::isLiked), repeatMode, shuffle)
-            }.distinctUntilChanged().collect {
-                mediaSession?.setMediaButtonPreferences(
-                    ImmutableList.copyOf(
-                        listOf(
-                            createLikeButton(),
-                            createRepeatButton(),
-                            createShuffleButton(),
-                            createRadioButton(startRadioLabel),
-                            createAddToPlaylistButton(),
-                        ),
-                    ),
-                )
-            }
+            combine(
+                player.currentSong,
+                SongLikeState.likedSongsFlow,
+                _repeatMode,
+                _shuffleModeEnabled,
+                AndroidListenTogetherManager.isGuestPlaybackLockedFlow,
+            ) { song, _, repeatMode, shuffle, guestLocked ->
+                listOf(song?.id, song?.id?.let(SongLikeState::isLiked), repeatMode, shuffle, guestLocked)
+            }.combine(snapshotFlow { Settings.shared.replaceSystemPreviousWithLike }) { state, likeFirst ->
+                state to likeFirst
+            }.distinctUntilChanged()
+                .collect { (_, likeFirst) ->
+                    mediaSession?.setMediaButtonPreferences(
+                        createMediaButtonPreferences(likeFirst, createRadioButton(startRadioLabel), createAddToPlaylistButton()),
+                    )
+                }
         }
     }
 
@@ -2209,7 +2208,6 @@ class MusicService :
                         positionMs = targetPosition,
                         wantVideo = wantVideo,
                         cachedAudio = cachedAudio,
-                        sourceIsDownloaded = cachedAudio != null && audioCacheManager.isDownloaded(sourceSong.id),
                         allowCounterpartLookup =
                             canSwapToAudioCounterpart(
                                 videoPlaybackEnabled = Settings.shared.musicVideoPlaybackEnabled,
@@ -2588,15 +2586,42 @@ class MusicService :
                     )
             )
 
-    private fun createLikeButton(): CommandButton {
+    private fun createMediaButtonPreferences(
+        likeFirst: Boolean,
+        vararg extraButtons: CommandButton,
+    ): ImmutableList<CommandButton> {
+        val likeButton = createLikeButton(likeFirst)
+        return ImmutableList.copyOf(
+            buildList {
+                add(likeButton)
+                if (likeFirst && likeButton.isEnabled && media3Player?.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS) == true) {
+                    add(
+                        CommandButton
+                            .Builder(CommandButton.ICON_PREVIOUS)
+                            .setCustomIconResId(R.drawable.ic_notification_skip_previous)
+                            .setDisplayName(getString(R.string.previous))
+                            .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS)
+                            .setSlots(CommandButton.SLOT_OVERFLOW)
+                            .build(),
+                    )
+                }
+                add(createRepeatButton())
+                add(createShuffleButton())
+                addAll(extraButtons)
+            },
+        )
+    }
+
+    private fun createLikeButton(likeFirst: Boolean): CommandButton {
         val song = player.currentSong.value
         val isLiked = song?.id?.let(SongLikeState::isLiked) == true
+        val slot = if (likeFirst) CommandButton.SLOT_BACK else CommandButton.SLOT_BACK_SECONDARY
         return CommandButton
             .Builder(if (isLiked) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
             .setCustomIconResId(if (isLiked) R.drawable.ic_notification_heart else R.drawable.ic_notification_heart_outline)
             .setDisplayName(getString(if (isLiked) R.string.remove_from_favorites else R.string.add_to_favorites))
             .setSessionCommand(MediaSessionConstants.CommandToggleLike)
-            .setSlots(CommandButton.SLOT_BACK_SECONDARY, CommandButton.SLOT_OVERFLOW)
+            .setSlots(slot, CommandButton.SLOT_OVERFLOW)
             .setEnabled(song != null)
             .build()
     }
