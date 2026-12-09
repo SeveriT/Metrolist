@@ -53,6 +53,7 @@ import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.state.SongLikeState
 import com.metrolist.shared.ui.LocalIsTv
+import com.metrolist.shared.ui.components.CollectionPlayRemote
 import com.metrolist.shared.ui.components.CollectionPreviews
 import com.metrolist.shared.ui.components.ContainedLoadingIndicator
 import com.metrolist.shared.ui.components.PopupContent
@@ -154,6 +155,17 @@ fun ArtistScreenHost(
     }
 
     fun refresh() = viewModel.shared.refresh {}
+
+    // Fork: the navbar's button starts the artist's radio, like the header's Radio button.
+    CollectionPlayRemote.Register(CollectionPlayRemote.Kind.RADIO, enabled = displayArtist != null) {
+        displayArtist?.let { artist ->
+            scope.launch {
+                GlobalYouTubeRepository.instance.startArtistRadio(artist.id).takeIf { it.isNotEmpty() }?.let {
+                    playerConnection?.playQueue(it, 0, artist.title)
+                }
+            }
+        }
+    }
 
     fun withAlbumSongs(
         album: AlbumItem,

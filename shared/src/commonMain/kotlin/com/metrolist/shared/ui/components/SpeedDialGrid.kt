@@ -712,6 +712,8 @@ fun SpeedDialDiceButton(
                 face = diceFace,
                 modifier = Modifier.fillMaxSize(),
                 dotColor = MaterialTheme.colorScheme.onPrimary,
+                // 9 dp dots, 13 dp apart, on the 64 dp button (the grid dice's dots would be 7.8 dp)
+                dotScale = 1.153f,
             )
         }
     }
@@ -724,6 +726,9 @@ private fun DiceFace(
     face: Int,
     modifier: Modifier = Modifier,
     dotColor: Color,
+    // Fork: the navbar's smaller dice uses bigger dots.
+    dotScale: Float = 1f,
+    spacingScale: Float = 1f,
 ) {
     val dotPositions =
         remember(face) {
@@ -739,8 +744,8 @@ private fun DiceFace(
         }
 
     Canvas(modifier) {
-        val dotSize = size.minDimension * (15f / 123f)
-        val spacing = size.minDimension * (25f / 123f)
+        val dotSize = size.minDimension * (15f / 123f) * dotScale
+        val spacing = size.minDimension * (25f / 123f) * spacingScale
         dotPositions.forEach { index ->
             drawCircle(
                 color = dotColor,

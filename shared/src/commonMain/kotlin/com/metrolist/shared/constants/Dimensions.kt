@@ -24,7 +24,8 @@ fun modernMiniPlayerHeight(density: Density): Dp =
         maxOf(ModernMiniPlayerHeight, 16.sp.toDp() + 14.sp.toDp() + 2.dp + 16.dp)
     }
 
-val ModernMiniPlayerHorizontalPadding = 12.dp
+// Fork: 16 dp like Overclock's navbar, so the mini player and the floating navbar line up.
+val ModernMiniPlayerHorizontalPadding = 16.dp
 val ModernMiniPlayerBottomSpacing = 6.dp
 val QueuePeekHeight = 64.dp
 

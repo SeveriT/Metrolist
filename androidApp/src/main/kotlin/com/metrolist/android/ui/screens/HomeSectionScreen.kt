@@ -49,6 +49,7 @@ import com.metrolist.shared.model.YTItem
 import com.metrolist.shared.model.isAvailableOffline
 import com.metrolist.shared.model.isVideoShelf
 import com.metrolist.shared.settings.BlockedContent
+import com.metrolist.shared.ui.components.CollectionPlayRemote
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.screens.BrowseContent
 import com.metrolist.shared.ui.screens.HomeShelfBuilder
@@ -131,6 +132,10 @@ fun HomeSectionScreen(
             .filter(isItemEnabled)
     val showSongActions = songs.isNotEmpty() && visiblePage.sections.all { shelf -> shelf.items.all { it is SongItem } }
     val loadError = stringResource(Res.string.error)
+    // Fork: the navbar's button shuffles the list, like the header's Shuffle.
+    CollectionPlayRemote.Register(CollectionPlayRemote.Kind.SHUFFLE, enabled = showSongActions) {
+        playerConnection?.shuffleQueue(songs, queueTitle = title)
+    }
 
     BrowseContent(
         page = visiblePage,

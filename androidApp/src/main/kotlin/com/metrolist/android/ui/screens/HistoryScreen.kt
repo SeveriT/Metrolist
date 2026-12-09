@@ -19,11 +19,13 @@ import com.metrolist.shared.generated.resources.delete
 import com.metrolist.shared.generated.resources.delete_failed
 import com.metrolist.shared.generated.resources.edit
 import com.metrolist.shared.generated.resources.error_unknown
+import com.metrolist.shared.generated.resources.menu_history
 import com.metrolist.shared.model.BuiltinPlaylist
 import com.metrolist.shared.model.HistoryEntryUi
 import com.metrolist.shared.model.toSongItem
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.SongLikeState
+import com.metrolist.shared.ui.components.CollectionPlayRemote
 import com.metrolist.shared.ui.components.PlayerMenuAction
 import com.metrolist.shared.ui.components.PopupContent
 import com.metrolist.shared.ui.components.isLikedAsState
@@ -56,6 +58,11 @@ fun HistoryScreen(
     var deleteEntry by remember { mutableStateOf<HistoryEntryUi?>(null) }
     val entries = uiState.uiEntries
     val displayedEntries = uiState.uiDisplayedEntries
+    // Fork: the navbar's button shuffles the listed history.
+    val historyTitle = stringResource(Res.string.menu_history)
+    CollectionPlayRemote.Register(CollectionPlayRemote.Kind.SHUFFLE, enabled = displayedEntries.isNotEmpty()) {
+        playerConnection.shuffleQueue(displayedEntries.map { it.toSongItem() }.distinctBy { it.id }, queueTitle = historyTitle)
+    }
 
     HistoryContent(
         headerActions = { BuiltinPlaylistMenuButton(BuiltinPlaylist.HISTORY, koinInject<MusicDatabase>()) },

@@ -8,21 +8,35 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import com.metrolist.shared.ui.navigation.LocalRootContentActive
 
-/** Fork: lets the navbar's Play button on album and playlist pages start the page's songs, like its Play button. */
+/**
+ * Fork: lets the navbar's action button start the visible page's music: Play on albums, playlists and podcasts,
+ * Shuffle on song lists and History, Radio on artists.
+ */
 object CollectionPlayRemote {
-    /** The visible album or playlist page's Play action, or null when none is showing. */
-    var play by mutableStateOf<(() -> Unit)?>(null)
+    enum class Kind { PLAY, SHUFFLE, RADIO }
+
+    class Action(
+        val kind: Kind,
+        val run: () -> Unit,
+    )
+
+    /** The visible page's action, or null when it has none. */
+    var action by mutableStateOf<Action?>(null)
         private set
 
     @Composable
-    fun Register(onPlay: () -> Unit) {
-        val active = LocalRootContentActive.current
-        val currentOnPlay by rememberUpdatedState(onPlay)
-        DisposableEffect(active) {
+    fun Register(
+        kind: Kind = Kind.PLAY,
+        enabled: Boolean = true,
+        onAction: () -> Unit,
+    ) {
+        val active = LocalRootContentActive.current && enabled
+        val currentOnAction by rememberUpdatedState(onAction)
+        DisposableEffect(active, kind) {
             if (!active) return@DisposableEffect onDispose {}
-            val handler: () -> Unit = { currentOnPlay() }
-            play = handler
-            onDispose { if (play === handler) play = null }
+            val registered = Action(kind) { currentOnAction() }
+            action = registered
+            onDispose { if (action === registered) action = null }
         }
     }
 }

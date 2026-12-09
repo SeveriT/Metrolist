@@ -110,6 +110,7 @@ import com.metrolist.shared.ui.components.GenreCard
 import com.metrolist.shared.ui.components.SectionTitle
 import com.metrolist.shared.ui.components.SpeedDialGrid
 import com.metrolist.shared.ui.components.SpeedDialRemote
+import com.metrolist.shared.ui.navigation.LocalFloatingNavBar
 import com.metrolist.shared.ui.components.VideoShelf
 import com.metrolist.shared.ui.components.YTGridItem
 import com.metrolist.shared.ui.components.YTListItem
@@ -1005,6 +1006,8 @@ private fun HomeSpeedDialShelf(
             isItemEnabled = isItemEnabled,
             isLandscape = isLandscape,
             surpriseAtEndOfFirstPage = speedDialSurpriseAtEndOfFirstPage,
+            // Fork: with the floating navbar, its dice button rolls the Speed Dial, so the grid's dice is hidden.
+            showSurprise = !LocalFloatingNavBar.current,
             modifier = if (isLandscape) Modifier else Modifier.padding(horizontal = horizontalPadding),
             contentPadding = if (isLandscape) PaddingValues(horizontal = horizontalPadding) else PaddingValues(0.dp),
             landscapeMaxItemSize = if (isWide) 170.dp else 136.dp,

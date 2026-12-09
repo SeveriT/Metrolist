@@ -43,6 +43,7 @@ import com.metrolist.shared.generated.resources.menu_history
 import com.metrolist.shared.generated.resources.mysterious_fourth_tab
 import com.metrolist.shared.generated.resources.new_playlist
 import com.metrolist.shared.generated.resources.play
+import com.metrolist.shared.generated.resources.radio
 import com.metrolist.shared.generated.resources.recognize_nearby_music
 import com.metrolist.shared.generated.resources.search
 import com.metrolist.shared.generated.resources.settings
@@ -268,7 +269,8 @@ private fun floatingNavAction(route: Any?): FloatingNavAction? {
     val shuffle = stringResource(Res.string.shuffle)
     val newPlaylist = stringResource(Res.string.new_playlist)
     val play = stringResource(Res.string.play)
-    val collectionPlay = CollectionPlayRemote.play
+    val radio = stringResource(Res.string.radio)
+    val pageAction = CollectionPlayRemote.action
     return when (route) {
         Screen.Home ->
             if (SpeedDialRemote.available) {
@@ -297,14 +299,22 @@ private fun floatingNavAction(route: Any?): FloatingNavAction? {
                 )
             }
 
-        is Screen.Album, is Screen.Playlist, is Screen.AutoPlaylist ->
-            collectionPlay?.let { onPlay ->
-                remember(play, onPlay) {
+        is Screen.Album, is Screen.Playlist, is Screen.AutoPlaylist, is Screen.Artist, is Screen.Podcast,
+        is Screen.HomeSection, is Screen.Browse, Screen.History,
+        ->
+            pageAction?.let { pageAction ->
+                remember(pageAction, play, shuffle, radio) {
+                    val (icon, label) =
+                        when (pageAction.kind) {
+                            CollectionPlayRemote.Kind.PLAY -> MetrolistIcons.Filled.PlayArrow to play
+                            CollectionPlayRemote.Kind.SHUFFLE -> MetrolistIcons.Rounded.Shuffle to shuffle
+                            CollectionPlayRemote.Kind.RADIO -> MetrolistIcons.Outlined.Sensors to radio
+                        }
                     FloatingNavAction(
-                        key = "collection_play",
-                        icon = MetrolistIcons.Filled.PlayArrow,
-                        contentDescription = play,
-                        onClick = onPlay,
+                        key = "page_${pageAction.kind}",
+                        icon = icon,
+                        contentDescription = label,
+                        onClick = pageAction.run,
                     )
                 }
             }

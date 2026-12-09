@@ -185,6 +185,7 @@ import com.metrolist.android.playback.resolveIncomingPlaybackSong
 import com.metrolist.android.playback.voiceSearchRequest
 import com.metrolist.android.ui.component.BottomSheetMenu
 import com.metrolist.android.ui.component.FloatingTopAppBar
+import com.metrolist.android.ui.component.SheetTopCorners
 import com.metrolist.android.ui.component.LocalMenuState
 import com.metrolist.android.ui.component.MenuState
 import com.metrolist.android.ui.component.TabTopBarHeight
@@ -951,7 +952,9 @@ fun MetrolistApp(
             }
         val floatingContentInset = if (useFloatingNavBar && shouldShowNavigationBar) floatingNavBarHeight else 0.dp
         val visibleMiniPlayerContentInset =
-            (if (shouldRenderMiniPlayer) miniPlayerHeight + miniPlayerBottomSpacing else 0.dp) + floatingContentInset
+            (if (shouldRenderMiniPlayer) miniPlayerHeight + miniPlayerBottomSpacing else 0.dp) + floatingContentInset -
+                // Fork: lists end 2 dp closer to the mini player above the floating navbar.
+                (if (shouldRenderMiniPlayer && floatingContentInset > 0.dp) 2.dp else 0.dp)
         val miniPlayerContentInset = {
             val animatedInset =
                 if (hasBottomNavigation) {
@@ -1663,33 +1666,39 @@ fun MetrolistApp(
                                                         actions = topBarActions,
                                                     )
                                                 } else {
-                                                    TopAppBar(
-                                                        expandedHeight = TabTopBarHeight,
-                                                        navigationIcon = {
-                                                        },
-                                                        title = topBarTitle,
-                                                        subtitle = topBarSubtitle,
-                                                        actions = topBarActions,
-                                                        scrollBehavior = topAppBarScrollBehavior,
-                                                        colors =
-                                                            TopAppBarDefaults.topAppBarColors(
-                                                                containerColor =
-                                                                    if (pureBlack) {
-                                                                        Color.Black
-                                                                    } else {
-                                                                        MaterialTheme.colorScheme.surfaceContainer
-                                                                    },
-                                                                scrolledContainerColor =
-                                                                    if (pureBlack) {
-                                                                        Color.Black
-                                                                    } else {
-                                                                        MaterialTheme.colorScheme.surfaceContainer
-                                                                    },
-                                                                titleContentColor = MaterialTheme.colorScheme.onSurface,
-                                                                actionIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                navigationIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            ),
-                                                    )
+                                                    // Fork: Overclock-style rounded sheet corners under the solid top bar.
+                                                    Column {
+                                                        TopAppBar(
+                                                            expandedHeight = TabTopBarHeight,
+                                                            navigationIcon = {
+                                                            },
+                                                            title = topBarTitle,
+                                                            subtitle = topBarSubtitle,
+                                                            actions = topBarActions,
+                                                            scrollBehavior = topAppBarScrollBehavior,
+                                                            colors =
+                                                                TopAppBarDefaults.topAppBarColors(
+                                                                    containerColor =
+                                                                        if (pureBlack) {
+                                                                            Color.Black
+                                                                        } else {
+                                                                            MaterialTheme.colorScheme.surfaceContainer
+                                                                        },
+                                                                    scrolledContainerColor =
+                                                                        if (pureBlack) {
+                                                                            Color.Black
+                                                                        } else {
+                                                                            MaterialTheme.colorScheme.surfaceContainer
+                                                                        },
+                                                                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                                                                    actionIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                    navigationIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                ),
+                                                        )
+                                                        if (!pureBlack) {
+                                                            SheetTopCorners(MaterialTheme.colorScheme.surfaceContainer)
+                                                        }
+                                                    }
                                                 }
                                             }
                                         },
@@ -2124,19 +2133,16 @@ fun MetrolistApp(
 /** Fork: browsing screens that keep the bottom navigation bar on phones (tools and settings still hide it). */
 private fun Any?.keepsNavigationBar(): Boolean =
     when (this) {
+        // Fork: only pages whose navbar button has an action (About artist, Downloads, Statistics and
+        // Recognition history have none, so they get no navbar).
         is Screen.Album,
         is Screen.Artist,
-        is Screen.AboutArtist,
         is Screen.Playlist,
         is Screen.AutoPlaylist,
         is Screen.Podcast,
         is Screen.HomeSection,
         is Screen.Browse,
         is Screen.History,
-        is Screen.Downloads,
-        is Screen.Statistics,
-        is Screen.StatisticsDetail,
-        is Screen.RecognitionHistory,
         -> true
 
         else -> false

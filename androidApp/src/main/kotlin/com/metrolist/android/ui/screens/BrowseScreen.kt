@@ -32,6 +32,7 @@ import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.state.SongLikeState
+import com.metrolist.shared.ui.components.CollectionPlayRemote
 import com.metrolist.shared.ui.components.PopupContent
 import com.metrolist.shared.ui.components.isLikedAsState
 import com.metrolist.shared.ui.screens.BrowseContent
@@ -76,6 +77,10 @@ fun BrowseScreen(
     val songs = page.sections.flatMap { it.items }.filterIsInstance<SongItem>()
     // Song-only pages get the same Play and Shuffle row as expanded Home shelves.
     val showSongActions = songs.isNotEmpty() && page.sections.all { section -> section.items.all { it is SongItem } }
+    // Fork: the navbar's button shuffles the list, like the header's Shuffle.
+    CollectionPlayRemote.Register(CollectionPlayRemote.Kind.SHUFFLE, enabled = showSongActions) {
+        playerConnection?.shuffleQueue(songs, queueTitle = pageTitle)
+    }
 
     BrowseContent(
         page = page,

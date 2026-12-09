@@ -35,6 +35,7 @@ import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.toSongItem
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.state.PodcastLibrary
+import com.metrolist.shared.ui.components.CollectionPlayRemote
 import com.metrolist.shared.ui.components.PopupContent
 import com.metrolist.shared.ui.screens.PodcastContent
 import com.metrolist.shared.utils.Logger
@@ -101,6 +102,11 @@ fun PodcastScreen(
                 snackbarHostState.showSnackbar(getString(Res.string.unable_to_load_podcast))
             }
         }
+    }
+
+    // Fork: the navbar's button plays the podcast, like its Play button.
+    CollectionPlayRemote.Register(enabled = page != null) {
+        withAllEpisodes { playerConnection?.playQueue(it, queueTitle = page?.podcast?.title, finite = true) }
     }
 
     Box(Modifier.fillMaxSize()) {

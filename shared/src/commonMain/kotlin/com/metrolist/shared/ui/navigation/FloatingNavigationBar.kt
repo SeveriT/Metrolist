@@ -136,13 +136,13 @@ private fun <T> FloatingNavigationBar(
                 // Fork: with the action button, pill + button span the same width as the mini player.
                 .then(if (showActionSlot) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
                 .windowInsetsPadding(ShortNavigationBarDefaults.windowInsets)
-                // Fork: the mini player adds its own 6 dp above the bar, so 2 dp here makes the gap above the bar
-                // match the 8 dp below it.
+                // Fork: Overclock's 16 dp around the bar. The mini player adds its own 6 dp above it, so 8 dp here
+                // leaves a 14 dp gap between the mini player and the bar.
                 .padding(
                     start = if (showActionSlot) ModernMiniPlayerHorizontalPadding else 16.dp,
                     end = if (showActionSlot) ModernMiniPlayerHorizontalPadding else 16.dp,
-                    top = 2.dp,
-                    bottom = 8.dp,
+                    top = if (showActionSlot) 8.dp else 2.dp,
+                    bottom = if (showActionSlot) 16.dp else 8.dp,
                 ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,

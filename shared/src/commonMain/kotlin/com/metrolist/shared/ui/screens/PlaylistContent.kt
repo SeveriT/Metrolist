@@ -196,7 +196,7 @@ fun PlaylistContent(
     val canEdit = playlist?.canEdit == true
     val onAddSong = onAddSong.takeIf { canEdit }
     // Fork: the navbar's Play button plays the playlist like the header's Play.
-    CollectionPlayRemote.Register(onPlayAll)
+    CollectionPlayRemote.Register(onAction = onPlayAll)
     // Fork: Add a song is a round button next to the search button (it used to float over the last songs).
     val addSongButton: (@Composable () -> Unit)? =
         onAddSong?.takeIf { !selectionActive }?.let { addSong ->
