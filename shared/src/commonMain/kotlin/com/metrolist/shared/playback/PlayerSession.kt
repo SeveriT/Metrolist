@@ -142,6 +142,8 @@ interface PlayerSession {
 
     fun cancelSleepTimer()
 
+    val addManualCastDevice: ((String) -> Unit)? get() = null
+
     fun startCastDiscovery()
 
     fun stopCastDiscovery()

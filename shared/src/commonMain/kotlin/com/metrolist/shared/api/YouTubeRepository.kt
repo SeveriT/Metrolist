@@ -89,7 +89,9 @@ import com.metrolist.shared.model.isLiveType
 import com.metrolist.shared.model.isPodcast
 import com.metrolist.shared.model.isVideoSong
 import com.metrolist.shared.model.parseDisplayCount
+import com.metrolist.shared.model.playlistLibraryKey
 import com.metrolist.shared.model.toSongItem
+import com.metrolist.shared.playlist.LibraryBookmarkMutations
 import com.metrolist.shared.playlist.LibraryDeletionTracker
 import com.metrolist.shared.playlist.PlaylistChanges
 import com.metrolist.shared.settings.BlockedContent
@@ -1892,6 +1894,7 @@ class YouTubeRepository(
         continuation: String? = null,
         recordSearchHistory: Boolean = false,
         allowOfflineFallback: Boolean = true,
+        applyContentFilters: Boolean = true,
     ): SearchResultPage {
         check(allowOfflineFallback || PlaybackNetworkStateStore.current.connected) { "Network unavailable for track resolution" }
         val wasConnected = PlaybackNetworkStateStore.current.connected
@@ -1904,6 +1907,7 @@ class YouTubeRepository(
                         continuation,
                         recordSearchHistory,
                         throwOnFailure = !allowOfflineFallback,
+                        applyContentFilters = applyContentFilters,
                     )
                 }
             } else {
@@ -2585,7 +2589,14 @@ class YouTubeRepository(
         }
     }
 
-    suspend fun createPlaylist(title: String): Result<String> = playlistEdits.createPlaylist(title)
+    suspend fun createPlaylist(title: String): Result<String> {
+        val snapshot = LibraryBookmarkMutations.capture()
+        return playlistEdits.createPlaylist(title).onSuccess { id ->
+            if (innerTube.sessionSnapshot() == snapshot.session) {
+                LibraryBookmarkMutations.record(snapshot.accountKey, playlistLibraryKey(id), true)
+            }
+        }
+    }
 
     suspend fun renamePlaylist(
         playlistId: String,

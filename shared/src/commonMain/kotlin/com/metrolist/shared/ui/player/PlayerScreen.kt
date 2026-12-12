@@ -245,6 +245,7 @@ import com.metrolist.shared.ui.components.formatSleepTimerRemaining
 import com.metrolist.shared.ui.components.hasPreviousTrack
 import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.ui.components.isLightPlayerAppTheme
+import com.metrolist.shared.ui.components.lyrics.LocalCompactPlayerLyrics
 import com.metrolist.shared.ui.components.lyrics.LyricsContrastScrim
 import com.metrolist.shared.ui.components.lyrics.LyricsOffsetEditor
 import com.metrolist.shared.ui.components.nextArtworkUrl
@@ -814,12 +815,14 @@ fun PlayerScreen(
     onNavigateToArtist: (String) -> Unit = {},
     onNavigateToListenTogether: () -> Unit = {},
     onNavigateToIntegrations: () -> Unit = {},
+    onOpenLyricsSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
     requestPlayPauseFocus: Boolean = false,
     onPlayPauseFocusRequested: () -> Unit = {},
     onLyricsVisibleChange: (Boolean) -> Unit = {},
     isScreenVisible: Boolean = true,
     supportsLandscapeLyricsExpansion: Boolean = false,
+    useTwoPanesOnLargePortrait: Boolean = false,
 ) {
     val isPlayerContentVisible by remember(bottomSheetState) {
         derivedStateOf { bottomSheetState.value > bottomSheetState.collapsedBound && !bottomSheetState.isCollapsed }
@@ -1109,7 +1112,6 @@ fun PlayerScreen(
         }
     val useRoundedRectPlayButton = Settings.shared.useRoundedRectPlayButton
     val playPauseFocusRequester = remember { FocusRequester() }
-    val lyricsFullscreen = uiState.isLyricsVisible && uiState.isLyricsExpanded
     val showControlsInFullscreen = !Settings.shared.lyricsHideStatusBarInFullscreen
     val controlsVisible = !uiState.isLyricsExpanded || showControlsInFullscreen
     var wasLyricsOffsetEditorOpen by remember { mutableStateOf(false) }
@@ -1136,47 +1138,11 @@ fun PlayerScreen(
             !uiState.isLyricsVisible &&
             ((isVideoModeResolving && !isVideoModeActive) || shouldPresentMusicVideo)
 
-    val textBackgroundColor by animateColorAsState(
-        targetValue =
-            if (
-                isCanvasBackdropVisible ||
-                (
-                    usesFullscreenThumbnail && currentSong?.displayThumbnail != null && !uiState.isLyricsVisible &&
-                        !(
-                            isLandscape && !showVideoSurface && playerBackground == PlayerBackgroundStyle.LIQUID &&
-                                playerColorScheme.surface.luminance() >= 0.5f
-                        )
-                )
-            ) {
-                Color.White
-            } else {
-                when (playerBackground) {
-                    PlayerBackgroundStyle.BLURRED_ARTWORK,
-                    -> if (currentSong?.displayThumbnail != null) Color.White else playerColorScheme.onSurface
-
-                    PlayerBackgroundStyle.LIQUID -> if (playerColorScheme.surface.luminance() >= 0.5f) Color.Black else Color.White
-
-                    PlayerBackgroundStyle.GRADIENT,
-                    PlayerBackgroundStyle.ANIMATED_GRADIENT,
-                    -> Color.White
-
-                    PlayerBackgroundStyle.SOLID -> playerColorScheme.onSurface
-                }
-            },
-        animationSpec = if (!playerContentState.isActive) snap() else spring(),
-        label = "TextBackgroundColor",
-    )
-    platform.PlayerWindowEffects(
-        hideSystemBars = shouldHideSystemBars,
-        lockLandscape =
-            !isTv && isFullscreen && !bottomSheetState.isCollapsed && !bottomSheetState.isDismissed && !isInPipMode,
-        lightStatusBars = (textBackgroundColor.luminance() < 0.5f).takeIf { playerContentState.isVisible },
-    )
-
     var canvasMinimalUi by rememberSaveable { mutableStateOf(false) }
     if (!isCanvasBackdropVisible || !allowArtworkExpansion) canvasMinimalUi = false
     val shouldFetchLyrics = playerContentState.isActive && (uiState.isLyricsVisible || uiState.isSubtitleActive)
-    val shouldLoadLyrics = shouldFetchLyrics || (playerContentState.isActive && (Settings.shared.showLyricsOnPlayer || canvasMinimalUi))
+    val showActiveLyrics = Settings.shared.showLyricsOnPlayer || canvasMinimalUi
+    val shouldLoadLyrics = shouldFetchLyrics || (playerContentState.isActive && showActiveLyrics)
 
     LaunchedEffect(
         currentSong?.id,
@@ -1235,7 +1201,7 @@ fun PlayerScreen(
             }
         }
 
-    val albumArtShape = RoundedCornerShape(PlayerArtworkCornerRadius)
+    val albumArtShape = PlayerArtworkShape
     val smallAlbumArtShape = if (isTv) albumArtShape else ComponentShapes.SmallThumbnailShape
     val albumArtBoundsTransform =
         remember(allowArtworkExpansion) {
@@ -1251,11 +1217,13 @@ fun PlayerScreen(
             }
         }
 
+    val compactLyrics = useTwoPanesOnLargePortrait && uiState.isLyricsVisible
     PlayerControlColors(
         LocalPlayerAppColorScheme provides playerAppColorScheme,
         LocalPlayerAdaptiveBackdrop provides usesAdaptiveControls,
         LocalPlayerBackdropIsDark provides backdropIsDark,
         LocalPlayerImmersiveMode provides shouldHideSystemBars,
+        LocalCompactPlayerLyrics provides compactLyrics,
         darkBackdrop = playerColorScheme.surface.luminance() < 0.5f,
         colorScheme = playerColorScheme,
     ) {
@@ -1284,13 +1252,63 @@ fun PlayerScreen(
                 if (isTv) {
                     (isLandscape || screenWidth > maxHeight) && screenWidth >= 600.dp && maxHeight >= 320.dp
                 } else {
-                    playerLayoutMode(screenWidth, maxHeight) == PlayerLayoutMode.LANDSCAPE
+                    playerLayoutMode(
+                        screenWidth,
+                        maxHeight,
+                        useTwoPanesOnLargePortrait =
+                            useTwoPanesOnLargePortrait && !usesCanvasThumbnail &&
+                                !uiState.isLyricsVisible && !showActiveLyrics,
+                    ) == PlayerLayoutMode.LANDSCAPE
                 }
+            val textBackgroundColor by animateColorAsState(
+                targetValue =
+                    if (
+                        isCanvasBackdropVisible ||
+                        (
+                            usesFullscreenThumbnail && currentSong?.displayThumbnail != null && !uiState.isLyricsVisible &&
+                                !(
+                                    useLandscapeLayout && !showVideoSurface && playerBackground == PlayerBackgroundStyle.LIQUID &&
+                                        playerColorScheme.surface.luminance() >= 0.5f
+                                )
+                        )
+                    ) {
+                        Color.White
+                    } else {
+                        when (playerBackground) {
+                            PlayerBackgroundStyle.BLURRED_ARTWORK,
+                            -> if (currentSong?.displayThumbnail != null) Color.White else playerColorScheme.onSurface
+
+                            PlayerBackgroundStyle.LIQUID -> if (playerColorScheme.surface.luminance() >= 0.5f) Color.Black else Color.White
+
+                            PlayerBackgroundStyle.GRADIENT,
+                            PlayerBackgroundStyle.ANIMATED_GRADIENT,
+                            -> Color.White
+
+                            PlayerBackgroundStyle.SOLID -> playerColorScheme.onSurface
+                        }
+                    },
+                animationSpec = if (!playerContentState.isActive) snap() else spring(),
+                label = "TextBackgroundColor",
+            )
+            platform.PlayerWindowEffects(
+                hideSystemBars = shouldHideSystemBars,
+                lockLandscape =
+                    !isTv && isFullscreen && !bottomSheetState.isCollapsed && !bottomSheetState.isDismissed && !isInPipMode,
+                lightStatusBars = (textBackgroundColor.luminance() < 0.5f).takeIf { playerContentState.isVisible },
+            )
+
             val useTabletLayout = isTv && useLandscapeLayout && minOf(screenWidth, maxHeight) >= 600.dp
             val compactPortraitHeight = !useLandscapeLayout && maxHeight < 560.dp
             // Short split-screen windows shrink the centred artwork to a sliver; show it beside the title as lyrics do.
             val artworkBesideTitle = !useLandscapeLayout && !isTv && !usesFullscreenThumbnail && maxHeight < ArtworkBesideTitleMaxHeight
-            val primaryControlSize = if (compactPortraitHeight) 64.dp else 72.dp
+            val primaryControlSize =
+                if (compactLyrics) {
+                    48.dp
+                } else if (compactPortraitHeight) {
+                    64.dp
+                } else {
+                    72.dp
+                }
             val showFullscreenThumbnailBackground = usesFullscreenThumbnail
             val navigationBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val statusBarTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -1307,16 +1325,16 @@ fun PlayerScreen(
             // regular bottom bar is PlayerBottomBarTrim shorter (TV and classic keep upstream's layout).
             val forkPhoneSpacing = playerType != PlayerType.CLASSIC && !isTv
             val bottomBarTrim = if (forkPhoneSpacing && !usesCompactQueuePeek) PlayerBottomBarTrim else 0.dp
-            val queuePeekHeight =
+            val queueCollapsedBound =
                 when {
                     useLandscapeLayout -> 0.dp
                     usesCompactQueuePeek -> QueuePeekHeight + navigationBarBottomPadding
                     else -> QueuePeekHeight + 16.dp - bottomBarTrim + navigationBarBottomPadding
-                }
+                } + 1.dp
             val queueSheetState =
                 rememberBottomSheetState(
                     dismissedBound = 0.dp,
-                    collapsedBound = queuePeekHeight + 1.dp,
+                    collapsedBound = queueCollapsedBound,
                     expandedBound = if (useLandscapeLayout) maxHeight else maxHeight - queueSheetTopPadding,
                     initialAnchor = COLLAPSED_ANCHOR,
                 )
@@ -1337,7 +1355,8 @@ fun PlayerScreen(
             val landscapeQueueVisible = useLandscapeLayout && !queueSheetState.isCollapsed && !queueSheetState.isDismissed
             val controlsBesideArtwork = useLandscapeLayout && !useTabletLayout && !landscapeQueueVisible
             val canExpandLandscapeLyrics = supportsLandscapeLyricsExpansion && !landscapeQueueVisible
-            val landscapeLyricsExpanded = controlsBesideArtwork && canExpandLandscapeLyrics && lyricsFullscreen
+            val landscapeLyricsExpanded =
+                controlsBesideArtwork && canExpandLandscapeLyrics && uiState.isLyricsVisible && uiState.isLyricsExpanded
             LaunchedEffect(useLandscapeLayout, canExpandLandscapeLyrics, uiState.isLyricsExpanded) {
                 if (useLandscapeLayout && !canExpandLandscapeLyrics && uiState.isLyricsExpanded) {
                     viewModel.setLyricsExpanded(false)
@@ -1441,6 +1460,37 @@ fun PlayerScreen(
                     fadeOut(animationSpec = canvasEffectsSpec)
             val playerControlsTransition =
                 updateTransition(uiState.isLyricsExpanded to canvasMinimalUi, label = "playerControls")
+            // Entering or leaving fullscreen lyrics uses the slower motion specs so the controls and the queue sheet
+            // ease away together instead of snapping.
+            val lyricsToggleRunning =
+                playerControlsTransition.currentState.first != playerControlsTransition.targetState.first
+            val lyricsSpatialSpec = MaterialTheme.motionScheme.slowSpatialSpec<IntSize>()
+            val lyricsSlideSpec = MaterialTheme.motionScheme.slowSpatialSpec<IntOffset>()
+            val lyricsEffectsSpec = MaterialTheme.motionScheme.slowEffectsSpec<Float>()
+            val lyricsControlsEnter =
+                if (lyricsToggleRunning) {
+                    expandVertically(animationSpec = lyricsSpatialSpec) + fadeIn(animationSpec = lyricsEffectsSpec)
+                } else {
+                    canvasControlsEnter
+                }
+            val lyricsControlsExit =
+                if (lyricsToggleRunning) {
+                    shrinkVertically(animationSpec = lyricsSpatialSpec) + fadeOut(animationSpec = lyricsEffectsSpec)
+                } else {
+                    canvasControlsExit
+                }
+            val lyricsSheetEnter =
+                if (lyricsToggleRunning) {
+                    fadeIn(lyricsEffectsSpec) + slideInVertically(lyricsSlideSpec) { it }
+                } else {
+                    fadeIn(canvasEffectsSpec) + slideInVertically(canvasSlideSpec) { it }
+                }
+            val lyricsSheetExit =
+                if (lyricsToggleRunning) {
+                    fadeOut(lyricsEffectsSpec) + slideOutVertically(lyricsSlideSpec) { it }
+                } else {
+                    fadeOut(canvasEffectsSpec) + slideOutVertically(canvasSlideSpec) { it }
+                }
 
             var playerRootCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
             var playerRootHeightPx by remember { mutableFloatStateOf(0f) }
@@ -1793,6 +1843,7 @@ fun PlayerScreen(
                                     viewModel = viewModel,
                                     artworkOverlay = artworkOverlay,
                                     onToggleFullscreen = onToggleFullscreen,
+                                    adaptControlsToWidth = useTwoPanesOnLargePortrait,
                                     canExpandLyrics = canExpandLandscapeLyrics,
                                     showLyricsOffsetEditor = showLyricsOffsetEditor,
                                     onLyricsOffsetChange = { offset -> currentSong?.let { viewModel.setLyricsOffset(it.id, offset) } },
@@ -1835,6 +1886,7 @@ fun PlayerScreen(
                                     isVideoModeResolving = isVideoModeResolving,
                                     usesFullscreenThumbnail = showFullscreenThumbnailBackground,
                                     usesCanvasThumbnail = usesCanvasThumbnail,
+                                    onClose = onClose.takeIf { useTwoPanesOnLargePortrait && screenWidth <= maxHeight },
                                 )
                             }
                         } else {
@@ -1864,7 +1916,7 @@ fun PlayerScreen(
                                         ).windowInsetsPadding(WindowInsets.safeDrawing)
                                         .windowInsetsPadding(
                                             WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom),
-                                        ).padding(horizontal = 24.dp)
+                                        ).padding(horizontal = if (compactLyrics) 10.dp else 24.dp)
                                         .padding(top = 4.dp),
                             ) {
                                 AnimatedContent(
@@ -1928,13 +1980,17 @@ fun PlayerScreen(
                                                         staticFullscreenArtwork && usesAdaptiveMonochromePlayerControls()
                                                     val topActionContainerColor =
                                                         if (protectTopActionContrast) {
-                                                            MaterialTheme.colorScheme.secondaryContainer
+                                                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f)
                                                         } else if (usesAdaptiveMonochromePlayerControls()) {
                                                             adaptivePlayerControlContainerColor()
-                                                        } else if (playerType == PlayerType.CLASSIC) {
-                                                            classicPlayerControlContainerColor()
-                                                        } else {
+                                                        } else if (Settings.shared.monochromePlayerControls &&
+                                                            playerBackground == PlayerBackgroundStyle.SOLID
+                                                        ) {
                                                             playerInactiveControlContainerColor()
+                                                        } else if (playerType == PlayerType.CLASSIC) {
+                                                            classicPlayerControlContainerColor().copy(alpha = 0.8f)
+                                                        } else {
+                                                            playerInactiveControlContainerColor().copy(alpha = 0.8f)
                                                         }
                                                     val topActionContentColor =
                                                         if (protectTopActionContrast) {
@@ -1954,8 +2010,8 @@ fun PlayerScreen(
                                                             isVideoActive = isVideoActive,
                                                             isResolving = isVideoResolving,
                                                             darkBackdrop = usesDarkBackdropPalette,
-                                                            containerColor = topActionContainerColor.takeIf { protectTopActionContrast },
-                                                            contentColor = topActionContentColor.takeIf { protectTopActionContrast },
+                                                            containerColor = topActionContainerColor,
+                                                            contentColor = topActionContentColor,
                                                             onSongClick = {
                                                                 hapticManager.perform(HapticEvent.PRESS)
                                                                 playerConnection?.setVideoMode(false)
@@ -2227,7 +2283,9 @@ fun PlayerScreen(
                                                                     IconButtonDefaults.filledIconButtonColors(
                                                                         containerColor =
                                                                             if (playerType != PlayerType.CLASSIC && castState.isConnected) {
-                                                                                playerAccentContainerColor()
+                                                                                playerAccentContainerColor().copy(
+                                                                                    alpha = topActionContainerColor.alpha,
+                                                                                )
                                                                             } else {
                                                                                 topActionContainerColor
                                                                             },
@@ -2280,7 +2338,6 @@ fun PlayerScreen(
                                                     Settings.shared.activeLyricsAboveArtwork &&
                                                         !usesCanvasThumbnail &&
                                                         !usesFullscreenThumbnail
-                                                val showActiveLyrics = Settings.shared.showLyricsOnPlayer || canvasMinimalUi
                                                 val hasTimedLyrics =
                                                     remember(uiState.lyrics) { LyricsUtils.hasPlaybackTiming(uiState.lyrics) }
                                                 // Beside the artwork card, synced lyrics take all the height the artwork leaves.
@@ -2512,7 +2569,20 @@ fun PlayerScreen(
                                     )
                                 }
 
-                                Spacer(modifier = Modifier.height(if (showLyricsOffsetEditor || compactPortraitHeight) 8.dp else 24.dp))
+                                Spacer(
+                                    modifier =
+                                        Modifier.height(
+                                            if (compactLyrics) {
+                                                4.dp
+                                            } else if (showLyricsOffsetEditor ||
+                                                compactPortraitHeight
+                                            ) {
+                                                8.dp
+                                            } else {
+                                                24.dp
+                                            },
+                                        ),
+                                )
 
                                 Row(
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -2525,7 +2595,8 @@ fun PlayerScreen(
                                     ) {
                                         AnimatedVisibility(
                                             visible =
-                                                (usesCanvasThumbnail || uiState.isLyricsVisible || artworkBesideTitle) &&
+                                                (!compactLyrics || screenWidth >= 480.dp) &&
+                                                    (usesCanvasThumbnail || uiState.isLyricsVisible || artworkBesideTitle) &&
                                                     currentSong?.displayThumbnail != null,
                                             enter = expandHorizontally(clip = false) + fadeIn(),
                                             exit = shrinkHorizontally(clip = false) + fadeOut(),
@@ -2614,15 +2685,15 @@ fun PlayerScreen(
                                                     Text(
                                                         text = displayedSong?.title ?: stringResource(Res.string.unknown),
                                                         style =
-                                                            if (usesCanvasThumbnail) {
+                                                            if (usesCanvasThumbnail || compactLyrics) {
                                                                 MaterialTheme.typography.titleMedium
                                                             } else {
                                                                 MaterialTheme.typography.titleLarge
                                                             },
                                                         fontWeight = FontWeight.Bold,
                                                         color = metadataColor,
-                                                        maxLines = 1,
-                                                        softWrap = false,
+                                                        maxLines = if (compactLyrics) 2 else 1,
+                                                        softWrap = compactLyrics,
                                                         overflow = TextOverflow.Ellipsis,
                                                         modifier =
                                                             Modifier
@@ -2632,7 +2703,7 @@ fun PlayerScreen(
                                                                     displayedSong?.let { song ->
                                                                         rememberTrackMarquee(
                                                                             trackId = song.id,
-                                                                            enabled = LocalPlayerContentActive.current,
+                                                                            enabled = LocalPlayerContentActive.current && !compactLyrics,
                                                                             initialDelayMillis = 3000L,
                                                                         )
                                                                     } ?: Modifier,
@@ -2643,7 +2714,7 @@ fun PlayerScreen(
                                                         onNavigateToArtist = onNavigateToArtist,
                                                         iterations = if (LocalPlayerContentActive.current) 1 else 0,
                                                         style =
-                                                            if (usesCanvasThumbnail) {
+                                                            if (usesCanvasThumbnail || compactLyrics) {
                                                                 MaterialTheme.typography.bodyMedium
                                                             } else {
                                                                 MaterialTheme.typography.titleMedium
@@ -2772,8 +2843,8 @@ fun PlayerScreen(
 
                                 playerControlsTransition.AnimatedVisibility(
                                     visible = { (expanded, _) -> !expanded || showControlsInFullscreen },
-                                    enter = canvasControlsEnter,
-                                    exit = canvasControlsExit,
+                                    enter = lyricsControlsEnter,
+                                    exit = lyricsControlsExit,
                                 ) {
                                     Column {
                                         Spacer(modifier = Modifier.height(12.dp))
@@ -2798,8 +2869,8 @@ fun PlayerScreen(
                                     visible = { (expanded, minimalUi) ->
                                         (!expanded || showControlsInFullscreen) && !minimalUi
                                     },
-                                    enter = canvasControlsEnter,
-                                    exit = canvasControlsExit,
+                                    enter = lyricsControlsEnter,
+                                    exit = lyricsControlsExit,
                                 ) {
                                     Column {
                                         if (!isListenTogetherGuest) {
@@ -2851,8 +2922,12 @@ fun PlayerScreen(
                                                             toggleDisplayedLike()
                                                         },
                                                         favoriteContentColor =
-                                                            favoriteColor.takeIf {
+                                                            if (usesAdaptiveMonochromePlayerControls() &&
                                                                 currentArtworkContrast?.favoriteColor != null
+                                                            ) {
+                                                                favoriteColor
+                                                            } else {
+                                                                null
                                                             },
                                                         favoriteModifier =
                                                             Modifier
@@ -2947,9 +3022,9 @@ fun PlayerScreen(
                                 }
 
                                 playerControlsTransition.AnimatedVisibility(
-                                    visible = { (_, minimalUi) -> !minimalUi && !lyricsFullscreen },
-                                    enter = canvasControlsEnter,
-                                    exit = canvasControlsExit,
+                                    visible = { (expanded, minimalUi) -> !minimalUi && !(uiState.isLyricsVisible && expanded) },
+                                    enter = lyricsControlsEnter,
+                                    exit = lyricsControlsExit,
                                 ) {
                                     Spacer(
                                         modifier =
@@ -2957,6 +3032,7 @@ fun PlayerScreen(
                                                 // Fork: leaves PlayerControlsGap between the controls and the bottom bar's buttons, which
                                                 // start QueuePeekHeight (compact: QueuePeekHeight - 8 dp) above the bottom.
                                                 when {
+                                                    compactLyrics -> queueCollapsedBound - navigationBarBottomPadding
                                                     forkPhoneSpacing && usesCompactQueuePeek -> QueuePeekHeight - 8.dp + PlayerControlsGap
                                                     forkPhoneSpacing -> QueuePeekHeight + PlayerControlsGap
                                                     usesCompactQueuePeek -> QueuePeekHeight
@@ -2970,8 +3046,8 @@ fun PlayerScreen(
                                         expanded && playerType == PlayerType.CLASSIC && controlsVisible &&
                                             !minimalUi
                                     },
-                                    enter = canvasControlsEnter,
-                                    exit = canvasControlsExit,
+                                    enter = lyricsControlsEnter,
+                                    exit = lyricsControlsExit,
                                 ) {
                                     Spacer(modifier = Modifier.height(24.dp))
                                 }
@@ -2981,13 +3057,9 @@ fun PlayerScreen(
 
                     if (!useLandscapeLayout) {
                         playerControlsTransition.AnimatedVisibility(
-                            visible = { (_, minimalUi) -> !minimalUi && !lyricsFullscreen },
-                            enter =
-                                fadeIn(canvasEffectsSpec) +
-                                    slideInVertically(canvasSlideSpec) { it },
-                            exit =
-                                fadeOut(canvasEffectsSpec) +
-                                    slideOutVertically(canvasSlideSpec) { it },
+                            visible = { (expanded, minimalUi) -> !minimalUi && !(uiState.isLyricsVisible && expanded) },
+                            enter = lyricsSheetEnter,
+                            exit = lyricsSheetExit,
                         ) {
                             BottomSheet(
                                 state = queueSheetState,
@@ -3292,6 +3364,7 @@ fun PlayerScreen(
                                         showLyricsMenu = false
                                         showLyricsOffsetEditor = true
                                     },
+                                    onOpenLyricsSettings = onOpenLyricsSettings,
                                 )
                             }
                         }
