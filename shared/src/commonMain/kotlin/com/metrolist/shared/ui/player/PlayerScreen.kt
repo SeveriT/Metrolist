@@ -1217,7 +1217,12 @@ fun PlayerScreen(
             }
         }
 
-    val compactLyrics = useTwoPanesOnLargePortrait && uiState.isLyricsVisible
+    // Phone windows are too small for the two-pane layout, so their lyrics keep the regular controls and spacing.
+    val compactLyrics =
+        useTwoPanesOnLargePortrait && uiState.isLyricsVisible &&
+            with(LocalDensity.current) {
+                playerLayoutMode(windowSize.width.toDp(), windowSize.height.toDp(), useTwoPanesOnLargePortrait = true)
+            } == PlayerLayoutMode.LANDSCAPE
     PlayerControlColors(
         LocalPlayerAppColorScheme provides playerAppColorScheme,
         LocalPlayerAdaptiveBackdrop provides usesAdaptiveControls,
@@ -1510,7 +1515,10 @@ fun PlayerScreen(
                 animationSpec = if (!playerContentState.isActive) snap() else spring(),
                 label = "MetadataColor",
             )
-            SideEffect { backdropIsDark.value = metadataColor.luminance() >= 0.5f }
+            // This scope never reads the animated colour while composing, so a SideEffect would keep the previous contrast.
+            LaunchedEffect(backdropIsDark) {
+                snapshotFlow { metadataColor.luminance() >= 0.5f }.collect { backdropIsDark.value = it }
+            }
             val favoriteColor by animateColorAsState(
                 targetValue = currentArtworkContrast?.favoriteColor ?: textBackgroundColor,
                 animationSpec = if (!playerContentState.isActive) snap() else spring(),
@@ -1575,7 +1583,7 @@ fun PlayerScreen(
                     )
 
                     if (isPlayerContentVisible && !isInPipMode && !isFullscreen) {
-                        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (queueCoversPlayer) 0f else 1f }) {
+                        Box(Modifier.fillMaxSize()) {
                             if (playerBackground == PlayerBackgroundStyle.BLURRED_ARTWORK && currentSong?.displayThumbnail != null) {
                                 PlayerBackgroundArtwork(currentSong.displayThumbnail!!, artworkCrossfade) { backgroundUrl ->
                                     PlayerBlurredArtworkBackground(
@@ -3061,6 +3069,23 @@ fun PlayerScreen(
                             enter = lyricsSheetEnter,
                             exit = lyricsSheetExit,
                         ) {
+                            if (queueOpen) {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxSize()
+                                            .drawBehind {
+                                                drawRect(
+                                                    Color.Black.copy(alpha = 0.5f * queueSheetState.progress.coerceIn(0f, 1f)),
+                                                )
+                                            }.focusProperties { canFocus = false }
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                                onClick = { queueSheetState.collapseSoft() },
+                                            ),
+                                )
+                            }
                             BottomSheet(
                                 state = queueSheetState,
                                 backHandlerEnabled = isPlayerBackHandlerEnabled,
@@ -3070,25 +3095,6 @@ fun PlayerScreen(
                                 collapsedContentAlpha = { progress -> (1f - progress * 5f).coerceIn(0f, 1f) },
                                 contentAlpha = { progress -> ((progress - 0.2f) * 4f).coerceIn(0f, 1f) },
                                 preserveContentWhenCollapsed = false,
-                                background = {
-                                    if (queueOpen) {
-                                        Box(
-                                            modifier =
-                                                Modifier
-                                                    .fillMaxSize()
-                                                    .drawBehind {
-                                                        drawRect(
-                                                            Color.Black.copy(alpha = 0.5f * queueSheetState.progress.coerceIn(0f, 1f)),
-                                                        )
-                                                    }.focusProperties { canFocus = false }
-                                                    .clickable(
-                                                        interactionSource = remember { MutableInteractionSource() },
-                                                        indication = null,
-                                                        onClick = { queueSheetState.collapseSoft() },
-                                                    ),
-                                        )
-                                    }
-                                },
                                 collapsedContent = {
                                     // The collapsed bar sits on the player backdrop, not the sheet surface.
                                     PlayerControlColors(darkBackdrop = playerColorScheme.surface.luminance() < 0.5f) {
