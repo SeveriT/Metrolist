@@ -8,6 +8,7 @@ import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.new_releases_playlist
 import com.metrolist.shared.generated.resources.new_releases_playlist_description
 import com.metrolist.shared.model.AlbumItem
+import com.metrolist.shared.model.ArtistItem
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.playlist.PlaylistChanges
 import com.metrolist.shared.settings.BlockedContent
@@ -33,7 +34,8 @@ import kotlin.time.Instant
  * YouTube Music gives releases only a year, so "new" comes from two places:
  *  1. YouTube Music's New releases page (the last couple of weeks in the content country) by artists you listen to;
  *  2. releases that appeared on those artists' pages since last week's check (each artist's releases are remembered).
- * The rest is filled with other picks from the New releases page. Blocked artists and songs never get in.
+ * The rest is filled from the New releases page with artists similar to yours ("Fans might also like" on your top
+ * artists' pages), never with unrelated picks. Blocked artists and songs never get in.
  */
 
 const val NEW_RELEASES_PLAYLIST_ID = "LP_FORK_NEW_RELEASES"
@@ -46,9 +48,12 @@ private const val HISTORY_WINDOW_MS = 90 * DAY_MS
 private const val TOP_ARTIST_COUNT = 30
 private const val TRACK_LIMIT = 50
 private const val TRACKS_PER_RELEASE = 3
-private const val OTHER_PICKS = 10
+private const val SIMILAR_PICKS = 15
 private const val REMEMBERED_RELEASES_PER_ARTIST = 40
 private const val PARALLEL_REQUESTS = 4
+
+/** Bump when the way the playlist is built changes, so an update rebuilds it without waiting for Friday. */
+private const val BUILD_VERSION = 2
 
 private val refreshMutex = Mutex()
 private val json = Json { ignoreUnknownKeys = true }
@@ -80,7 +85,7 @@ suspend fun MusicDatabase.refreshNewReleasesPlaylist(
         return
     }
     val week = releaseWeekKey(nowMs)
-    if (settings.newReleasesWeek == week) {
+    if (settings.newReleasesWeek == week && settings.newReleasesBuildVersion >= BUILD_VERSION) {
         // Keep the name and description current (app language changes, older builds without a description).
         val existing = dao().findPlaylistEntity(NEW_RELEASES_PLAYLIST_ID) ?: return
         val name = getString(Res.string.new_releases_playlist)
@@ -136,7 +141,7 @@ private suspend fun MusicDatabase.buildNewReleasesPlaylist(
             ?.let { runCatching { json.decodeFromString<Map<String, List<String>>>(it) }.getOrNull() }
             .orEmpty()
     val gate = Semaphore(PARALLEL_REQUESTS)
-    val artistReleases: List<Pair<String, List<AlbumItem>>> =
+    val artistPages: List<Triple<String, List<AlbumItem>, List<ArtistItem>>> =
         coroutineScope {
             artists
                 .mapNotNull { it.id }
@@ -144,19 +149,19 @@ private suspend fun MusicDatabase.buildNewReleasesPlaylist(
                     async {
                         gate.withPermit {
                             val page = runCatching { repository.getArtist(id) }.getOrNull() ?: return@withPermit null
+                            val items = page.sections.values.flatten()
                             val releases =
-                                page.sections.values
-                                    .flatten()
+                                items
                                     .filterIsInstance<AlbumItem>()
                                     .filter { it.id.isAlbumBrowseId() }
                                     .distinctBy { it.id }
-                            id to releases
+                            Triple(id, releases, items.filterIsInstance<ArtistItem>())
                         }
                     }
                 }.awaitAll()
                 .filterNotNull()
         }
-    for ((artistId, releases) in artistReleases) {
+    for ((artistId, releases, _) in artistPages) {
         // An artist checked for the first time has nothing to compare with, so only the New releases page counts for them.
         val before = remembered[artistId] ?: continue
         releases
@@ -182,17 +187,32 @@ private suspend fun MusicDatabase.buildNewReleasesPlaylist(
         if (songs.size >= TRACK_LIMIT) break
         addFrom(release, TRACKS_PER_RELEASE)
     }
+
+    // Similar artists, scored by how many of your top artists list them.
+    val similarScore = HashMap<String, Int>()
+    artistPages
+        .flatMap { it.third }
+        .filter { it.id !in artistIds && !BlockedContent.isArtistBlocked(it.id) }
+        .forEach { artist ->
+            for (key in listOf(artist.id, artist.title.trim().lowercase())) similarScore[key] = (similarScore[key] ?: 0) + 1
+        }
+    fun score(album: AlbumItem): Int =
+        album.artists.maxOfOrNull { maxOf(it.id?.let(similarScore::get) ?: 0, similarScore[it.name.trim().lowercase()] ?: 0) } ?: 0
     newReleasesPage
         .filter { it.id !in byYourArtists }
-        .take(OTHER_PICKS)
-        .forEach { if (songs.size < TRACK_LIMIT) addFrom(it, 1) }
+        .map { it to score(it) }
+        .filter { it.second > 0 }
+        .sortedByDescending { it.second }
+        .take(SIMILAR_PICKS)
+        .forEach { (album, _) -> if (songs.size < TRACK_LIMIT) addFrom(album, 1) }
 
     writeNewReleasesPlaylist(songs.distinctBy { it.id }.take(TRACK_LIMIT), nowMs)
 
     val updated = remembered.toMutableMap()
-    artistReleases.forEach { (id, releases) -> updated[id] = releases.map { it.id }.take(REMEMBERED_RELEASES_PER_ARTIST) }
+    artistPages.forEach { (id, releases, _) -> updated[id] = releases.map { it.id }.take(REMEMBERED_RELEASES_PER_ARTIST) }
     settings.newReleasesSeenJson = json.encodeToString(updated)
     settings.newReleasesWeek = week
+    settings.newReleasesBuildVersion = BUILD_VERSION
 }
 
 private suspend fun MusicDatabase.writeNewReleasesPlaylist(

@@ -693,6 +693,7 @@ class Settings(
     var newReleasesPlaylistEnabled by preference(true)
     var newReleasesWeek by preference(-1)
     var newReleasesSeenJson by preference("")
+    var newReleasesBuildVersion by preference(0)
     var ytmSync by preference(true)
     var queueYouTubeHistoryWhenOffline by preference(false)
     var queuedYouTubeHistoryJson by preference(QueuedYouTubeHistoryJsonKey, "")
