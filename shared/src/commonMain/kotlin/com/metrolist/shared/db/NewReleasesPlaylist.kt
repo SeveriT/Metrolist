@@ -6,6 +6,7 @@ import com.metrolist.shared.db.entities.PlaylistEntity
 import com.metrolist.shared.db.entities.PlaylistSongMap
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.new_releases_playlist
+import com.metrolist.shared.generated.resources.new_releases_playlist_description
 import com.metrolist.shared.model.AlbumItem
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.playlist.PlaylistChanges
@@ -37,6 +38,9 @@ import kotlin.time.Instant
 
 const val NEW_RELEASES_PLAYLIST_ID = "LP_FORK_NEW_RELEASES"
 
+/** Cover key; keys with this prefix are drawn by AutoPlaylistThumbnail via libraryCover. */
+const val NEW_RELEASES_PLAYLIST_ICON = "auto_playlist_icon_new_releases"
+
 private const val DAY_MS = 86_400_000L
 private const val HISTORY_WINDOW_MS = 90 * DAY_MS
 private const val TOP_ARTIST_COUNT = 30
@@ -67,6 +71,8 @@ suspend fun MusicDatabase.refreshNewReleasesPlaylist(
 ) {
     val settings = Settings.shared
     if (!settings.newReleasesPlaylistEnabled) {
+        // Turning it back on rebuilds it straight away.
+        if (settings.newReleasesWeek != -1) settings.newReleasesWeek = -1
         if (dao().findPlaylistEntity(NEW_RELEASES_PLAYLIST_ID) != null) {
             dao().deletePlaylistById(NEW_RELEASES_PLAYLIST_ID)
             PlaylistChanges.notifyChanged(NEW_RELEASES_PLAYLIST_ID)
@@ -74,7 +80,17 @@ suspend fun MusicDatabase.refreshNewReleasesPlaylist(
         return
     }
     val week = releaseWeekKey(nowMs)
-    if (settings.newReleasesWeek == week) return
+    if (settings.newReleasesWeek == week) {
+        // Keep the name and description current (app language changes, older builds without a description).
+        val existing = dao().findPlaylistEntity(NEW_RELEASES_PLAYLIST_ID) ?: return
+        val name = getString(Res.string.new_releases_playlist)
+        val description = getString(Res.string.new_releases_playlist_description)
+        if (existing.name != name || existing.description != description) {
+            dao().upsert(existing.copy(name = name, description = description))
+            PlaylistChanges.notifyChanged(NEW_RELEASES_PLAYLIST_ID)
+        }
+        return
+    }
     if (!PlaybackNetworkStateStore.current.connected) return
     if (!refreshMutex.tryLock()) return
     try {
@@ -192,11 +208,13 @@ private suspend fun MusicDatabase.writeNewReleasesPlaylist(
     }
     val now = Instant.fromEpochMilliseconds(nowMs).toLocalDateTime(TimeZone.UTC)
     val name = getString(Res.string.new_releases_playlist)
+    val description = getString(Res.string.new_releases_playlist_description)
     withDatabaseTransaction {
         val entity =
             PlaylistEntity(
                 id = NEW_RELEASES_PLAYLIST_ID,
                 name = name,
+                description = description,
                 browseId = null,
                 createdAt = existing?.createdAt ?: now,
                 lastUpdateTime = now,

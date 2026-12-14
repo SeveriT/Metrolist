@@ -1882,11 +1882,7 @@ internal class AutomotiveMediaLibrary(
             }
 
             AutomotiveAutoPlaylist.TOP -> {
-                database
-                    .dao()
-                    .mostPlayedSongs(0L, limit = 100)
-                    .first()
-                    .map { it.toSongItem() }
+                com.metrolist.shared.settings.BlockedContent.filterSongs(database.dao().mostPlayedSongs(0L, limit = 300).first().map { it.toSongItem() }).take(100)
             }
 
             AutomotiveAutoPlaylist.CACHED -> {

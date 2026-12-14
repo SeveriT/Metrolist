@@ -298,6 +298,15 @@ internal fun SettingsUiRegistryBuilder.registerContentSettings(host: SharedSetti
             ) {
                 settings.showCachedPlaylist = it
             }
+            // Fork: weekly new releases playlist (db/NewReleasesPlaylist.kt).
+            switch(
+                "showNewReleases",
+                stringResource(Res.string.settings_new_releases_playlist),
+                description = stringResource(Res.string.settings_new_releases_playlist_desc),
+                checked = settings.newReleasesPlaylistEnabled,
+            ) {
+                settings.newReleasesPlaylistEnabled = it
+            }
         }
         if (host.homeSections.isNotEmpty()) {
             group(

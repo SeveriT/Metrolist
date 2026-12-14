@@ -683,7 +683,8 @@
     <!-- Translators: Label for enabling weekly and monthly playlists generated from listening history. -->
     <string name="settings_history_playlists">Listening history playlists</string>
     <string name="new_releases_playlist">New releases for you</string>
-    <string name="settings_new_releases_playlist">New releases for you</string>
+    <string name="settings_new_releases_playlist">"New releases for you" playlist</string>
+    <string name="new_releases_playlist_description">New songs from the artists you listen to most, plus other fresh releases. Updated every Friday.</string>
     <string name="settings_new_releases_playlist_desc">A playlist of new songs from artists you listen to, plus other new releases. It refreshes every Friday and appears in your library.</string>
     <!-- Translators: Supporting text beneath the listening history playlists option. -->
     <string name="settings_history_playlists_desc">Create weekly and monthly playlists from your listening history. They refresh automatically and appear in your library.</string>

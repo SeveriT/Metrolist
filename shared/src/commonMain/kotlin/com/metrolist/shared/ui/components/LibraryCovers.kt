@@ -5,9 +5,12 @@ import com.metrolist.shared.generated.resources.library_cover_cached
 import com.metrolist.shared.generated.resources.library_cover_downloaded
 import com.metrolist.shared.generated.resources.library_cover_episodes_for_later
 import com.metrolist.shared.generated.resources.library_cover_liked
+import com.metrolist.shared.generated.resources.library_cover_new_releases
 import com.metrolist.shared.generated.resources.library_cover_podcasts
 import com.metrolist.shared.generated.resources.library_cover_top100
 import com.metrolist.shared.generated.resources.library_cover_uploaded
+import com.metrolist.shared.db.NEW_RELEASES_PLAYLIST_ICON
+import com.metrolist.shared.db.NEW_RELEASES_PLAYLIST_ID
 import com.metrolist.shared.model.BuiltinPlaylist
 import com.metrolist.shared.model.PlaylistItem
 import com.metrolist.shared.settings.Settings
@@ -22,11 +25,14 @@ fun libraryCover(identifier: String?): DrawableResource? =
         AUTO_PLAYLIST_ICON_UPLOADED -> Res.drawable.library_cover_uploaded
         "auto_playlist_icon_podcasts" -> Res.drawable.library_cover_podcasts
         "auto_playlist_icon_episodes" -> Res.drawable.library_cover_episodes_for_later
+        // Fork: weekly new releases playlist.
+        NEW_RELEASES_PLAYLIST_ICON, NEW_RELEASES_PLAYLIST_ID -> Res.drawable.library_cover_new_releases
         else -> null
     }
 
 fun libraryCover(playlist: PlaylistItem): DrawableResource? {
     if (!playlist.customThumbnail.isNullOrBlank()) return null
+    if (playlist.id.removePrefix("local:") == NEW_RELEASES_PLAYLIST_ID) return Res.drawable.library_cover_new_releases
     val builtin = BuiltinPlaylist.fromId(playlist.id.removePrefix("local:")) ?: return null
     if (builtin.collectionType?.let { Settings.shared.collectionCovers[it] } != null) return null
     return libraryCover(builtin.icon)
@@ -37,6 +43,7 @@ fun libraryArtwork(
     thumbnail: String? = null,
     customThumbnail: String? = null,
 ): String? {
+    if (id.removePrefix("local:") == NEW_RELEASES_PLAYLIST_ID) return customThumbnail ?: NEW_RELEASES_PLAYLIST_ICON
     val builtin = BuiltinPlaylist.fromId(id.removePrefix("local:")) ?: return customThumbnail ?: thumbnail
     return customThumbnail ?: builtin.collectionType?.let { Settings.shared.collectionCovers[it] } ?: builtin.icon
 }

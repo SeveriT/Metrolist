@@ -630,12 +630,16 @@ fun AutoPlaylistScreen(
             }
 
             "top100" -> {
+                // Fork: fetch extra so blocked songs (removed below) don't leave the list short of 100.
                 songs =
-                    database
-                        .dao()
-                        .mostPlayedSongs(topPeriod.fromTimestamp(Clock.System.now().toEpochMilliseconds()), limit = 100)
-                        .first()
-                        .map { it.toSongItem() }
+                    BlockedContent
+                        .filterSongs(
+                            database
+                                .dao()
+                                .mostPlayedSongs(topPeriod.fromTimestamp(Clock.System.now().toEpochMilliseconds()), limit = 300)
+                                .first()
+                                .map { it.toSongItem() },
+                        ).take(100)
             }
 
             "uploaded" -> {

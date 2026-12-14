@@ -293,16 +293,19 @@ interface SongDao {
         """
         SELECT song.*, plays.songCountListened, plays.timeListened
         FROM (SELECT songId, COUNT(*) AS songCountListened,
-                     SUM(CASE WHEN playTimeKnown = 1 THEN playTime ELSE 0 END) AS timeListened
+                     SUM(CASE WHEN playTimeKnown = 1 THEN playTime ELSE 0 END) AS timeListened,
+                     SUM(CASE WHEN playTimeKnown = 1 THEN MIN(playTime, 300000) ELSE 0 END) AS rankScore
               FROM event
               WHERE timestamp > :fromTimeStamp AND timestamp <= :toTimeStamp
               GROUP BY songId
-              ORDER BY timeListened DESC
+              ORDER BY rankScore DESC, songCountListened DESC
               LIMIT :limit OFFSET :offset) plays
         JOIN song ON song.id = plays.songId
-        ORDER BY plays.timeListened DESC
+        ORDER BY plays.rankScore DESC, plays.songCountListened DESC
     """,
     )
+    // Fork: ranked by listening time with each play capped at 5 minutes, so long full-album uploads don't
+    // outrank songs played often. timeListened still reports the real total.
     fun mostPlayedSongs(
         fromTimeStamp: Long,
         limit: Int = 100,

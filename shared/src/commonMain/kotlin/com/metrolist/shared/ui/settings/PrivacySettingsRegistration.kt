@@ -70,13 +70,6 @@ internal fun SettingsUiRegistryBuilder.registerPrivacySettings(host: SharedSetti
                 description = stringResource(Res.string.settings_history_playlists_desc),
                 checked = settings.historyPlaylistsEnabled,
             ) { settings.historyPlaylistsEnabled = it }
-            // Fork: weekly new releases playlist.
-            switch(
-                id = "newReleasesPlaylist",
-                title = stringResource(Res.string.settings_new_releases_playlist),
-                description = stringResource(Res.string.settings_new_releases_playlist_desc),
-                checked = settings.newReleasesPlaylistEnabled,
-            ) { settings.newReleasesPlaylistEnabled = it }
             switch(
                 id = "queueOfflineHistory",
                 title = stringResource(Res.string.queue_youtube_history_when_offline),
