@@ -2223,6 +2223,7 @@ class PlayerViewModel(
         val musicVideoType: String? = null,
         // Fork: a recommendation Smart shuffle mixed in.
         val isSmartShuffle: Boolean = false,
+        val checkAiLabel: Boolean = false,
     )
 
     private suspend fun SongItem.toQueueItemUiModel(isSuggested: Boolean): QueueItemUiModel =
@@ -2240,6 +2241,7 @@ class PlayerViewModel(
                 thumbnailAspectRatio = previewAspectRatio,
                 musicVideoType = musicVideoType,
                 isSmartShuffle = queueSourceTitle.isSmartShuffleQueueSource(),
+                checkAiLabel = !isLocal && !isUploaded && !isPodcast && !isUnavailable,
             )
         }
 
