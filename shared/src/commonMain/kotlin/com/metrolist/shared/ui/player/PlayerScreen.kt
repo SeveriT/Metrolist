@@ -3379,6 +3379,7 @@ fun PlayerScreen(
                                         playerConnection?.startSleepTimer(durationMs, fadeOut, finishCurrentSong)
                                     },
                                     onStopAfterCurrentSong = { fadeOut -> playerConnection?.stopAfterCurrentSong(fadeOut) },
+                                    onStopAtEndOfPlaylist = { fadeOut -> playerConnection?.stopAtEndOfPlaylist(fadeOut) },
                                     onCancelTimer = { playerConnection?.cancelSleepTimer() },
                                 )
                             }
