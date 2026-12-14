@@ -2,7 +2,7 @@
 
 ## Set up a checkout
 
-Use Eclipse Temurin 25.0.5.1+2 or a newer Java 25 update, including for the IDE's Gradle JVM. The build requires the `ADOPTIUM` vendor. Java and Kotlin bytecode target 21; the desktop runtime is Java 25. For a custom JDK location, set Gradle's `org.gradle.java.installations.paths`.
+Use Eclipse Temurin 25.0.5.1+2 or a newer Java 25 update, including for the IDE's Gradle JVM. Android-only builds also accept other JDK 25 vendors, including Debian OpenJDK. Desktop packaging still requires Temurin, or Microsoft OpenJDK on Windows ARM64. Java and Kotlin bytecode target 21; the desktop runtime is Java 25. For a custom JDK location, set Gradle's `org.gradle.java.installations.paths`.
 
 Gradle and desktop packaging reject Java 25 builds older than 25.0.5.1 because of [CVE-2026-114938](https://adoptium.net/news/2026/11/temurin-november-2026-cspu-java4shell/). Upgrade an installed older JDK before building. Daemon provisioning downloads and `scripts/deps.sh` install the patched release; CI checks for the latest Java 25 update instead of accepting an older runner cache entry.
 
@@ -30,8 +30,8 @@ Install Android SDK Platform 37.2, as required by the Android modules and Naviga
 ### Android
 
 ```bash
-./gradlew :androidApp:assembleDebug
-adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
+./gradlew :androidApp:assembleStandardDebug
+adb install -r androidApp/build/outputs/apk/standard/debug/androidApp-standard-debug.apk
 ```
 
 Use a connected device or booted emulator running Android 7 or later. Releases use one universal APK; ABI splits are unsupported.
@@ -221,7 +221,7 @@ Dragging a selected queue or playlist row moves all selected occurrences togethe
 
 ## Android Auto and system controls
 
-Android Auto hosts with Car App API level 8 or later show the templated media UI from `MetrolistCarAppService` ([templated media apps](https://developer.android.com/training/cars/apps/media)). Its screens browse and play through an in-process Media3 `MediaBrowser` on `MusicService`, so they use the same folders, queues and settings as the media browser. The home screen previews pinned driving playlists and Home as grids above all root folders. Pages fit the host content limits, and a **More** row opens the next page. Every browse screen has the Media Playback action, and the `SHOW_MEDIA_PLAYBACK` intent opens the `MediaPlaybackTemplate`, which reads the session token registered from `MusicService.compatSessionToken` and shows a loading template until registration completes. Artwork reaches the host through `MediaArtworkProvider` while the car session is open. The **Driver-focused car screens** setting disables the service component so Android Auto uses the media browser instead. Android Automotive OS keeps the media browser.
+Android Auto hosts with Car App API level 8 or later show the templated media UI from `MetrolistCarAppService` ([templated media apps](https://developer.android.com/training/cars/apps/media)). Its screens browse and play through an in-process Media3 `MediaBrowser` on `MusicService`, so they use the same folders, queues and settings as the media browser. The home screen previews pinned driving playlists and Home as grids above all root folders. Pages fit the host content limits, and a **More** row opens the next page. Every browse screen has the Media Playback action and a search button that opens a `SearchTemplate` over the media browser's library search. The `SHOW_MEDIA_PLAYBACK` intent opens the `MediaPlaybackTemplate`, which shows a loading template until the session token is registered. Its queue button lists the current and upcoming songs with **More** rows for later pages, and choosing one skips to it. Creating the car session starts `MusicService` once app startup, including a pending backup restore, has finished, and registers `MusicService.compatSessionToken` for the dashboard media card even when no screen opens. The session registers the token again each time it starts, because the host drops a registration that arrives before it is reachable. Artwork reaches the host through `MediaArtworkProvider` while the car session is open. The **Driver-focused car screens** setting disables the service component so Android Auto uses the media browser instead. Android Automotive OS keeps the media browser.
 
 Android Auto lists **Shuffle** as the first row of playlists, albums, Liked songs and Downloads. It starts at a random song with shuffle on; song IDs keep their collection positions.
 

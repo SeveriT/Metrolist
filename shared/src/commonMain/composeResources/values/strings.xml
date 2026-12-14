@@ -9,6 +9,7 @@
     <!-- Bottom navigation -->
     <!-- Translators: Label for app name in the multiple app screens. -->
     <string name="app_name" translatable="false">Metrolist</string>
+    <string name="app_name_debug" translatable="false">Metrolist Debug</string>
     <string name="account_menu_license" translatable="false">GPL-3.0 MetrolistGroup</string>
     <!-- Translators: Apple mobile platform name displayed in application information. -->
     <!-- Translators: Navigation label for home in the multiple app screens. -->
@@ -671,6 +672,7 @@
     <string name="clear_search_history">Clear search history</string>
     <!-- Translators: Progress label shown while saved search queries are being cleared. -->
     <string name="clearing_search_history">Clearing search history…</string>
+    <string name="clearing_search_history_progress">Clearing search history… %1$d submitted to YouTube Music for removal</string>
     <!-- Translators: Supporting text beneath the clear search history option in the settings. -->
     <string name="settings_clear_search_history_description">Remove saved searches from this device and YouTube</string>
     <!-- Translators: Dialog or notice body text for clear search history confirm in the settings. -->
@@ -913,6 +915,10 @@
     <string name="devtools_title" translatable="false">Devtools</string>
     <!-- Translators: Label for devtools enabled in the About screen. -->
     <string name="devtools_enabled" translatable="false">Devtools enabled</string>
+    <string name="metro_easter_egg_enabled">🚇 Welcome to the Metro! Mind the gap.</string>
+    <string name="metro_easter_egg_disabled">Metro mode disabled</string>
+    <string name="metro_easter_egg_title">Metro mode</string>
+    <string name="metro_easter_egg_description">Ride the MP14 train along the playback progress bar. Train artwork by @ipsumhh (x.com/ipsumhh).</string>
     <string name="devtools_disable_title" translatable="false">Disable developer tools?</string>
     <string name="devtools_disable_message" translatable="false">This will turn off developer tools and reset the playback client override and benchmark selection.</string>
     <string name="devtools_switch_description" translatable="false">Turn off to hide Devtools and reset the playback client override</string>
@@ -1335,6 +1341,8 @@
     <string name="android_auto_pinned_playlist_mode_desc">Choose how pinned driving playlists start</string>
     <!-- Translators: Imperative action label for play in order in the Android Auto settings. -->
     <string name="android_auto_play_in_order">Play in order</string>
+    <!-- Translators: Option for pinned playlist mode in the Android Auto settings. Tapping a pinned playlist opens its track list instead of starting playback. -->
+    <string name="android_auto_show_tracks">Show tracks</string>
     <!-- Translators: Option or section label for no playlists in the Android Auto settings. -->
     <string name="android_auto_no_playlists">No playlists are available.</string>
     <!-- Translators: Option or section label for local playlist in the Android Auto settings. -->
@@ -3100,8 +3108,8 @@
     <string name="token_login_sensitive_warning_title">This token contains sensitive data.</string>
     <!-- Translators: Warning beneath the sensitive-data message in advanced YouTube sign-in. -->
     <string name="token_login_sensitive_warning_generic">DO NOT share the token.</string>
-    <!-- Translators: Supporting text beneath the token adv login option in the sign-in flow and app-wide dialogs. -->
-    <string name="token_adv_login_description">This is an advanced login method. As an alternative to the web portal, you may directly enter or update your login token here.\nFor example, this can speed up logging in on multiple devices.\nPlease note that any invalid token formats the app fails to parse will not be accepted.\n\nDo not share the token.</string>
+    <!-- Translators: The labels are the signed-in token menu item, Show token, Save changes and Sign in. -->
+    <string name="token_login_guide">1. On a device where you are signed in, open the Metrolist account menu and select "%1$s". Turn on "%2$s" and copy the entire token.\n2. On this device, turn on "%2$s", replace all the text with your token and select "%3$s".\n\nIf verification fails, check your connection and make sure you copied the whole token. If you are still signed out, choose "%4$s" in the account menu.\n\nAnyone with your token can access your account.</string>
     <!-- Translators: Error message about missing auth cookie in the advanced YouTube sign-in. -->
     <string name="token_login_error_missing_auth_cookie">Include a nonempty SAPISID, __Secure-1PAPISID or __Secure-3PAPISID cookie.</string>
     <!-- Translators: Heading for picker in the account menu. -->
@@ -3117,7 +3125,7 @@
     <string name="general">General</string>
     <!-- Translators: Player setting for the original Metrolist shuffle behavior. -->
     <string name="legacy_shuffle">Legacy shuffle</string>
-    <!-- Translators: Turning this setting off selects the KMP shuffle behavior. -->
+    <!-- Translators: Turning this setting off shuffles only upcoming songs. -->
     <string name="legacy_shuffle_desc">Legacy shuffle puts the current song first and also shuffles played songs. Turn it off to shuffle only upcoming songs. Entries marked as auto-mix or recommendations keep their order in both modes.</string>
     <!-- Translators: Heading for persistent shuffle in the settings. -->
     <string name="persistent_shuffle_title">Persistent shuffle</string>
@@ -3681,7 +3689,7 @@
     <!-- Translators: Label for user icon in the account menu. -->
     <string name="account_user_icon">User</string>
     <!-- Translators: Heading for menu in the account menu. %1$s is the app version. -->
-    <string name="account_menu_title" translatable="false">Metrolist-KMP (%1$s)</string>
+    <string name="account_menu_title" translatable="false">Metrolist (%1$s)</string>
     <!-- Translators: Label for not signed in in the account menu. -->
     <!-- Translators: Progress or status message for logging out; retained for translation compatibility but not currently referenced by app code. -->
     <!-- Translators: Confirmation prompt for logging out in the account menu and integration settings (Discord, Last.fm, and ListenBrainz). -->
@@ -4302,6 +4310,8 @@
     <string name="thumbnail">Thumbnail</string>
     <!-- Translators: Label for miniplayer in the mini player. -->
     <string name="miniplayer">Miniplayer</string>
+    <string name="pin_miniplayer_on_hyprland">Keep miniplayer visible across workspaces</string>
+    <string name="pin_miniplayer_on_hyprland_description">Pin the floating window on Hyprland the next time you open the miniplayer</string>
     <!-- Translators: Empty-state message for no track playing in the mini player and player menu. -->
     <string name="no_track_playing">Not playing</string>
     <!-- Translators: Imperative action label for enter focus mode in the mini player. -->

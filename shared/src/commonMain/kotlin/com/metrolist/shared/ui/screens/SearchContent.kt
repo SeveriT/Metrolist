@@ -96,6 +96,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.clearing_search_history
+import com.metrolist.shared.generated.resources.clearing_search_history_progress
 import com.metrolist.shared.generated.resources.explicit
 import com.metrolist.shared.generated.resources.loading
 import com.metrolist.shared.generated.resources.more_options
@@ -168,6 +169,7 @@ import com.metrolist.shared.ui.utils.forLazyRow
 import com.metrolist.shared.ui.utils.rememberGalleryFlingBehavior
 import com.metrolist.shared.ui.utils.supportsNativeBlur
 import com.metrolist.shared.utils.formatDuration
+import com.metrolist.shared.utils.isDesktop
 import com.metrolist.shared.utils.monthlyAudienceText
 import com.metrolist.shared.utils.withoutPlaybackCountLabel
 import com.metrolist.shared.viewmodels.SearchPresentation
@@ -284,6 +286,7 @@ fun SearchContent(
                             onSuggestionClick = onHistoryItemClick,
                             onSuggestionInsert = onHistoryItemInsert,
                             onItemClick = onItemClick,
+                            onItemLongClick = onItemLongClick,
                             text = text,
                             bottomContentPadding = contentPadding.calculateBottomPadding(),
                             isWide = isWide,
@@ -295,7 +298,7 @@ fun SearchContent(
                         SearchEmptyState(
                             recentSearchItems = if (Settings.shared.hideRecentSearches) emptyList() else uiState.recentSearchItems,
                             searchHistory = uiState.searchHistory,
-                            isClearingSearchHistory = uiState.isClearingSearchHistory,
+                            searchHistoryRemovalCount = uiState.searchHistoryRemovalCount,
                             onRecentItemClick = onItemClick,
                             onVideoItemClick = onVideoItemClick,
                             onHistoryItemClick = onHistoryItemClick,
@@ -362,7 +365,7 @@ private fun SearchEnterMotion(
 private fun SearchEmptyState(
     recentSearchItems: List<YTItem>,
     searchHistory: List<String>,
-    isClearingSearchHistory: Boolean,
+    searchHistoryRemovalCount: Int?,
     onRecentItemClick: (YTItem) -> Unit,
     onVideoItemClick: (YTItem) -> Unit,
     onHistoryItemClick: (String) -> Unit,
@@ -487,7 +490,7 @@ private fun SearchEmptyState(
             }
         }
 
-        if (searchHistory.isNotEmpty() || isClearingSearchHistory) {
+        if (searchHistory.isNotEmpty() || searchHistoryRemovalCount != null) {
             item {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     Column(Modifier.widthIn(max = ContentMaxWidth).fillMaxWidth()) {
@@ -495,7 +498,14 @@ private fun SearchEmptyState(
                             title = text.recentSearches,
                             onClearClick = { confirmClearHistory = true },
                             text = text,
-                            clearing = isClearingSearchHistory,
+                            progressLabel =
+                                searchHistoryRemovalCount?.let { count ->
+                                    if (count == 0) {
+                                        stringResource(Res.string.clearing_search_history)
+                                    } else {
+                                        stringResource(Res.string.clearing_search_history_progress, count)
+                                    }
+                                },
                         )
                         Spacer(Modifier.height(12.dp))
                         Column(
@@ -572,7 +582,7 @@ private fun RecentSectionTitle(
     title: String,
     onClearClick: () -> Unit,
     text: SearchContentText,
-    clearing: Boolean = false,
+    progressLabel: String? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
@@ -585,10 +595,10 @@ private fun RecentSectionTitle(
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
         )
-        if (clearing) {
+        if (progressLabel != null) {
             ContainedLoadingIndicator(
                 modifier = Modifier.size(48.dp),
-                label = stringResource(Res.string.clearing_search_history),
+                label = progressLabel,
             )
         } else {
             IconButton(onClick = onClearClick, shapes = IconButtonDefaults.shapes()) {
@@ -599,6 +609,14 @@ private fun RecentSectionTitle(
                 )
             }
         }
+    }
+    if (progressLabel != null) {
+        Text(
+            text = progressLabel,
+            modifier = Modifier.padding(horizontal = 16.dp).clearAndSetSemantics {},
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -696,6 +714,7 @@ private fun SearchSuggestionsList(
     onSuggestionClick: (String) -> Unit,
     onSuggestionInsert: (String) -> Unit,
     onItemClick: (YTItem) -> Unit,
+    onItemLongClick: (YTItem) -> Unit,
     text: SearchContentText,
     bottomContentPadding: Dp = 0.dp,
     isWide: Boolean = false,
@@ -777,6 +796,7 @@ private fun SearchSuggestionsList(
                             text = text,
                             shape = searchListItemShape(index, recommendedItems.size),
                             onClick = { onItemClick(item) },
+                            onMenuClick = if (isDesktop && item is SongItem) ({ onItemLongClick(item) }) else null,
                         )
                     }
                 }
@@ -869,6 +889,7 @@ private fun SearchRecommendationRow(
     text: SearchContentText,
     shape: RoundedCornerShape,
     onClick: () -> Unit,
+    onMenuClick: (() -> Unit)?,
 ) {
     val artworkShape =
         when (item) {
@@ -887,6 +908,7 @@ private fun SearchRecommendationRow(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 72.dp)
+                    .onSecondaryClick(onMenuClick)
                     .clickable(onClick = onClick)
                     .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,

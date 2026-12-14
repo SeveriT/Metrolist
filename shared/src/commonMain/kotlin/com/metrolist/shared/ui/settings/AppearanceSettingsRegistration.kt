@@ -38,6 +38,7 @@ import com.metrolist.shared.settings.isDesktopMac
 import com.metrolist.shared.settings.normalizeDefaultOpenTab
 import com.metrolist.shared.settings.updateDefaultOpenTab
 import com.metrolist.shared.ui.icons.MetrolistIcons
+import com.metrolist.shared.ui.sound.playMetroHonk
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
@@ -358,6 +359,16 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                     description = stringResource(Res.string.desktop_show_taskbar_progress_desc),
                     checked = settings.showTaskbarProgress,
                 ) { settings.showTaskbarProgress = it }
+            }
+            if (host.supportsHyprlandMiniplayerPin) {
+                group("desktopMiniplayer", stringResource(Res.string.miniplayer)) {
+                    switch(
+                        id = "pinMiniplayerOnHyprland",
+                        title = stringResource(Res.string.pin_miniplayer_on_hyprland),
+                        description = stringResource(Res.string.pin_miniplayer_on_hyprland_description),
+                        checked = settings.pinMiniplayerOnHyprland,
+                    ) { settings.pinMiniplayerOnHyprland = it }
+                }
             }
         }
         if (host.platform != SettingsPlatform.DESKTOP) {
@@ -749,7 +760,7 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                 choice(
                     id = "sliderStyle",
                     title = stringResource(Res.string.slider_style),
-                    valueLabel = sliderChoices.first { it.id == selectedSliderStyle.name }.label,
+                    valueLabel = sliderChoices.firstOrNull { it.id == selectedSliderStyle.name }?.label ?: sliderChoices.first().label,
                     choices = sliderChoices,
                     selectedChoiceId = selectedSliderStyle.name,
                 ) { selected ->
@@ -760,10 +771,13 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                             else -> SliderStyle.valueOf(selected)
                         }
                     settings.sliderStyle = newStyle
+                    if (newStyle == SliderStyle.METRO) {
+                        playMetroHonk()
+                    }
                 }
                 inlineSlider(
                     id = "sliderThickness",
-                    enabled = !selectedSliderStyle.isStock,
+                    enabled = !selectedSliderStyle.isStock && selectedSliderStyle != SliderStyle.METRO,
                     title = stringResource(Res.string.slider_track_thickness),
                     valueLabel = settings.sliderTrackThicknessDp.roundToInt().toString(),
                     value = settings.sliderTrackThicknessDp.coerceIn(2f, 10f),
@@ -771,6 +785,17 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                     range = 2f..10f,
                     steps = 7,
                 ) { settings.sliderTrackThicknessDp = it.roundToInt().toFloat() }
+                if (settings.metroEasterEggUnlocked) {
+                    switch(
+                        id = "metroEasterEgg",
+                        title = stringResource(Res.string.metro_easter_egg_title),
+                        description = stringResource(Res.string.metro_easter_egg_description),
+                        checked = selectedSliderStyle == SliderStyle.METRO,
+                    ) { enabled ->
+                        settings.sliderStyle = if (enabled) SliderStyle.METRO else SliderStyle.DEFAULT
+                        if (enabled) playMetroHonk()
+                    }
+                }
             }
         }
     }
