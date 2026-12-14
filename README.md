@@ -18,6 +18,8 @@ A personal fork of [Metrolist](https://github.com/MetrolistGroup/Metrolist), the
 - **Navbar like Overclock and Overtime:** Home, Library and Search in one pill with an action button beside it, as wide as the mini player: a Speed Dial dice on Home (replaces the dice in the grid), New playlist on Library, Play on albums, playlists and podcasts, Radio on artists, and Shuffle on song lists and History. Search has no navbar, sound recognition replaces Home's shuffle button, and the mini player's Add to playlist button is off by default
 - **Home, Library and Search stay visible** while browsing albums, artists, playlists, podcasts, song lists and History, so getting back takes one tap instead of several back swipes
 - **Rounded page corners** under the top bar, like Overclock
+- **Queue:** tapping a song jumps to it and a long press selects it; checkboxes only show while something is selected
+- **Spotify-style explicit badge:** a solid rounded square with the E cut out
 - The in-app updater is off, because these builds are signed with a different key than the official ones
 
 ## Install

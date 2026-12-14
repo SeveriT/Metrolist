@@ -11,7 +11,9 @@ object SongStatusIcons {
     val Explicit: ImageVector by lazy {
         materialSymbol(
             name = "SongStatus.Explicit",
-            pathData = "M360-280h240v-80H440v-80h160v-80H440v-80h160v-80H360v400ZM200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm0-80h560v-560H200v560Zm0-560v560-560Z",
+            // Fork: Spotify-style solid rounded square with the "E" cut out (opposite winding = hole).
+            pathData = "M180-860h600q80 0 80 80v600q0 80-80 80H180q-80 0-80-80v-600q0-80 80-80Z" +
+                "M375-280h220v-90H465v-65h120v-90H465v-65h130v-90H375v400Z",
             fill = Color(0xFFBFC8CC),
             defaultSize = 10.dp,
         )

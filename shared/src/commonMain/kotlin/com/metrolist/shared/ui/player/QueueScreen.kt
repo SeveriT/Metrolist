@@ -766,7 +766,8 @@ fun QueueScreen(
                                         currentDuration = state.currentDuration.takeIf { isActive },
                                         trackIndex = queueIndex,
                                         isSelected = isSelected,
-                                        showSelectionCheckbox = if (isTv) tvSelecting else isUnlocked,
+                                        // Fork: checkboxes only while something is selected (long press starts it).
+                                        showSelectionCheckbox = if (isTv) tvSelecting else hasSelection,
                                         isReorderable = showReorderHandleSpace && track.canRemove,
                                         showReorderHandleSpace = showReorderHandleSpace,
                                         isMoving = grabbed,
@@ -837,7 +838,7 @@ fun QueueScreen(
                                                     } else {
                                                         tvMovement
                                                     }
-                                            } else if (if (isTv) tvSelecting else isUnlocked) {
+                                            } else if (if (isTv) tvSelecting else hasSelection) {
                                                 onEvent(
                                                     if (isSelected) {
                                                         QueueEvent.DeselectTrack(track.entryKey)
@@ -856,6 +857,22 @@ fun QueueScreen(
                                             }
                                         },
                                         dragHandleModifier = dragModifier,
+                                        // Fork: long press selects (tap plays); the ⋮ button keeps the menu.
+                                        onLongClick =
+                                            if (isTv) {
+                                                null
+                                            } else {
+                                                {
+                                                    hapticManager.perform(HapticEvent.LONG_PRESS)
+                                                    onEvent(
+                                                        if (isSelected) {
+                                                            QueueEvent.DeselectTrack(track.entryKey)
+                                                        } else {
+                                                            QueueEvent.SelectTrack(track.entryKey)
+                                                        },
+                                                    )
+                                                }
+                                            },
                                     )
                                 }
                             }
@@ -1371,6 +1388,7 @@ private fun TrackItem(
     onEvent: (QueueEvent) -> Unit,
     onClick: () -> Unit,
     showSelectionCheckbox: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
     isMoving: Boolean = false,
     movementMode: Boolean = false,
     modifier: Modifier = Modifier,
@@ -1464,8 +1482,8 @@ private fun TrackItem(
                     interactionSource = interactionSource,
                     indication = null,
                     onClick = onClick,
-                    onLongClickLabel = stringResource(Res.string.more_options),
-                    onLongClick = { onEvent(QueueEvent.OpenTrackMenu(track.entryKey, contextMenu.offset)) },
+                    onLongClickLabel = if (onLongClick != null) null else stringResource(Res.string.more_options),
+                    onLongClick = onLongClick ?: { onEvent(QueueEvent.OpenTrackMenu(track.entryKey, contextMenu.offset)) },
                 ).semantics {
                     contentDescription = trackActionDescription
                     selected = isSelected || isMoving
