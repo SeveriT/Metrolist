@@ -677,6 +677,11 @@ class Settings(
     var recentPlayedSearchSongsJson by preference(RecentPlayedSearchSongsJsonKey, "")
     var historyDuration by preference(30f)
     var historyPlaylistsEnabled by preference(HistoryPlaylistsEnabledKey, false)
+
+    // Fork: weekly "New releases for you" playlist (db/NewReleasesPlaylist.kt).
+    var newReleasesPlaylistEnabled by preference(true)
+    var newReleasesWeek by preference(-1)
+    var newReleasesSeenJson by preference("")
     var ytmSync by preference(true)
     var queueYouTubeHistoryWhenOffline by preference(false)
     var queuedYouTubeHistoryJson by preference(QueuedYouTubeHistoryJsonKey, "")

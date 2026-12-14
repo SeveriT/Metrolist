@@ -20,6 +20,7 @@ A personal fork of [Metrolist](https://github.com/MetrolistGroup/Metrolist), the
 - **Rounded page corners** under the top bar, like Overclock
 - **Queue:** tapping a song jumps to it and a long press selects it; checkboxes only show while something is selected
 - **Spotify-style explicit badge:** a solid rounded square with the E cut out
+- **New releases for you:** a playlist that rebuilds every Friday with new songs from the artists you listen to most, plus other new releases from YouTube Music's New releases page (Settings → Privacy)
 - The in-app updater is off, because these builds are signed with a different key than the official ones
 
 ## Install

@@ -1,0 +1,219 @@
+package com.metrolist.shared.db
+
+import com.metrolist.shared.api.YouTubeRepository
+import com.metrolist.shared.api.isAlbumBrowseId
+import com.metrolist.shared.db.entities.PlaylistEntity
+import com.metrolist.shared.db.entities.PlaylistSongMap
+import com.metrolist.shared.generated.resources.Res
+import com.metrolist.shared.generated.resources.new_releases_playlist
+import com.metrolist.shared.model.AlbumItem
+import com.metrolist.shared.model.SongItem
+import com.metrolist.shared.playlist.PlaylistChanges
+import com.metrolist.shared.settings.BlockedContent
+import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.json.Json
+import org.jetbrains.compose.resources.getString
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+/*
+ * Fork: "New releases for you", a Release Radar style playlist rebuilt once a week, after Friday.
+ *
+ * YouTube Music gives releases only a year, so "new" comes from two places:
+ *  1. YouTube Music's New releases page (the last couple of weeks in the content country) by artists you listen to;
+ *  2. releases that appeared on those artists' pages since last week's check (each artist's releases are remembered).
+ * The rest is filled with other picks from the New releases page. Blocked artists and songs never get in.
+ */
+
+const val NEW_RELEASES_PLAYLIST_ID = "LP_FORK_NEW_RELEASES"
+
+private const val DAY_MS = 86_400_000L
+private const val HISTORY_WINDOW_MS = 90 * DAY_MS
+private const val TOP_ARTIST_COUNT = 30
+private const val TRACK_LIMIT = 50
+private const val TRACKS_PER_RELEASE = 3
+private const val OTHER_PICKS = 10
+private const val REMEMBERED_RELEASES_PER_ARTIST = 40
+private const val PARALLEL_REQUESTS = 4
+
+private val refreshMutex = Mutex()
+private val json = Json { ignoreUnknownKeys = true }
+
+fun isNewReleasesPlaylistId(id: String): Boolean = id == NEW_RELEASES_PLAYLIST_ID
+
+/** Week number that changes every Friday at 00:00 local time (1970-01-01 was a Thursday, so day 1 is a Friday). */
+internal fun releaseWeekKey(
+    nowMs: Long,
+    zone: TimeZone = TimeZone.currentSystemDefault(),
+): Int {
+    val days = Instant.fromEpochMilliseconds(nowMs).toLocalDateTime(zone).date.toEpochDays().toLong()
+    return (days - 1).floorDiv(7L).toInt()
+}
+
+/** Rebuilds the playlist once per Friday-to-Thursday week; cheap no-op otherwise. */
+suspend fun MusicDatabase.refreshNewReleasesPlaylist(
+    repository: YouTubeRepository,
+    nowMs: Long = Clock.System.now().toEpochMilliseconds(),
+) {
+    val settings = Settings.shared
+    if (!settings.newReleasesPlaylistEnabled) {
+        if (dao().findPlaylistEntity(NEW_RELEASES_PLAYLIST_ID) != null) {
+            dao().deletePlaylistById(NEW_RELEASES_PLAYLIST_ID)
+            PlaylistChanges.notifyChanged(NEW_RELEASES_PLAYLIST_ID)
+        }
+        return
+    }
+    val week = releaseWeekKey(nowMs)
+    if (settings.newReleasesWeek == week) return
+    if (!PlaybackNetworkStateStore.current.connected) return
+    if (!refreshMutex.tryLock()) return
+    try {
+        buildNewReleasesPlaylist(repository, nowMs, week)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // Try again on the next library load.
+    } finally {
+        refreshMutex.unlock()
+    }
+}
+
+private suspend fun MusicDatabase.buildNewReleasesPlaylist(
+    repository: YouTubeRepository,
+    nowMs: Long,
+    week: Int,
+) {
+    val settings = Settings.shared
+    val artists =
+        historyArtistStatistics(nowMs - HISTORY_WINDOW_MS, nowMs)
+            .filter { !it.id.isNullOrBlank() && !BlockedContent.isArtistBlocked(it.id) }
+            .sortedWith(compareByDescending<HistoryArtistStatistic> { it.playCount }.thenByDescending { it.playTimeMs })
+            .take(TOP_ARTIST_COUNT)
+    if (artists.isEmpty()) return
+    val artistIds = artists.mapNotNull { it.id }.toSet()
+    val artistNames = artists.map { it.name.trim().lowercase() }.toSet()
+    val currentYear = Instant.fromEpochMilliseconds(nowMs).toLocalDateTime(TimeZone.currentSystemDefault()).year
+
+    val newReleasesPage =
+        repository
+            .getBrowseItems("FEmusic_new_releases_albums")
+            .filterIsInstance<AlbumItem>()
+            .filterNot(BlockedContent::isBlocked)
+    val byYourArtists = LinkedHashMap<String, AlbumItem>()
+    newReleasesPage
+        .filter { album -> album.artists.any { it.id in artistIds || it.name.trim().lowercase() in artistNames } }
+        .forEach { byYourArtists[it.id] = it }
+
+    val remembered: Map<String, List<String>> =
+        settings.newReleasesSeenJson
+            .takeIf { it.isNotBlank() }
+            ?.let { runCatching { json.decodeFromString<Map<String, List<String>>>(it) }.getOrNull() }
+            .orEmpty()
+    val gate = Semaphore(PARALLEL_REQUESTS)
+    val artistReleases: List<Pair<String, List<AlbumItem>>> =
+        coroutineScope {
+            artists
+                .mapNotNull { it.id }
+                .map { id ->
+                    async {
+                        gate.withPermit {
+                            val page = runCatching { repository.getArtist(id) }.getOrNull() ?: return@withPermit null
+                            val releases =
+                                page.sections.values
+                                    .flatten()
+                                    .filterIsInstance<AlbumItem>()
+                                    .filter { it.id.isAlbumBrowseId() }
+                                    .distinctBy { it.id }
+                            id to releases
+                        }
+                    }
+                }.awaitAll()
+                .filterNotNull()
+        }
+    for ((artistId, releases) in artistReleases) {
+        // An artist checked for the first time has nothing to compare with, so only the New releases page counts for them.
+        val before = remembered[artistId] ?: continue
+        releases
+            .filter { it.id !in before && (it.year?.trim()?.toIntOrNull() ?: currentYear) >= currentYear - 1 }
+            .filterNot(BlockedContent::isBlocked)
+            .forEach { byYourArtists.putIfAbsent(it.id, it) }
+    }
+
+    val songs = mutableListOf<SongItem>()
+    suspend fun addFrom(
+        release: AlbumItem,
+        count: Int,
+    ) {
+        val tracks =
+            runCatching { repository.getAlbum(release.id, loadAllPages = false) }
+                .getOrNull()
+                ?.songs
+                .orEmpty()
+                .filterNot { it.isUnavailable || BlockedContent.isBlocked(it) }
+        songs += tracks.take(count)
+    }
+    for (release in byYourArtists.values) {
+        if (songs.size >= TRACK_LIMIT) break
+        addFrom(release, TRACKS_PER_RELEASE)
+    }
+    newReleasesPage
+        .filter { it.id !in byYourArtists }
+        .take(OTHER_PICKS)
+        .forEach { if (songs.size < TRACK_LIMIT) addFrom(it, 1) }
+
+    writeNewReleasesPlaylist(songs.distinctBy { it.id }.take(TRACK_LIMIT), nowMs)
+
+    val updated = remembered.toMutableMap()
+    artistReleases.forEach { (id, releases) -> updated[id] = releases.map { it.id }.take(REMEMBERED_RELEASES_PER_ARTIST) }
+    settings.newReleasesSeenJson = json.encodeToString(updated)
+    settings.newReleasesWeek = week
+}
+
+private suspend fun MusicDatabase.writeNewReleasesPlaylist(
+    songs: List<SongItem>,
+    nowMs: Long,
+) {
+    val dao = dao()
+    val existing = dao.findPlaylistEntity(NEW_RELEASES_PLAYLIST_ID)
+    if (songs.isEmpty()) {
+        if (existing != null) dao.deletePlaylistById(NEW_RELEASES_PLAYLIST_ID)
+        PlaylistChanges.notifyChanged(NEW_RELEASES_PLAYLIST_ID)
+        return
+    }
+    val now = Instant.fromEpochMilliseconds(nowMs).toLocalDateTime(TimeZone.UTC)
+    val name = getString(Res.string.new_releases_playlist)
+    withDatabaseTransaction {
+        val entity =
+            PlaylistEntity(
+                id = NEW_RELEASES_PLAYLIST_ID,
+                name = name,
+                browseId = null,
+                createdAt = existing?.createdAt ?: now,
+                lastUpdateTime = now,
+                isEditable = false,
+                bookmarkedAt = existing?.bookmarkedAt ?: now,
+                isLocal = true,
+                customThumbnailUrl = existing?.customThumbnailUrl,
+            )
+        dao.upsert(entity)
+        dao.clearPlaylist(NEW_RELEASES_PLAYLIST_ID)
+        songs.forEachIndexed { index, song ->
+            dao.upsertHistorySong(song)
+            dao.insert(PlaylistSongMap(playlistId = NEW_RELEASES_PLAYLIST_ID, songId = song.id, position = index))
+        }
+        dao.playlistPreviewThumbnails(NEW_RELEASES_PLAYLIST_ID).firstOrNull()?.let { thumbnail ->
+            dao.upsert(entity.copy(thumbnailUrl = thumbnail))
+        }
+    }
+    PlaylistChanges.notifyChanged(NEW_RELEASES_PLAYLIST_ID)
+}

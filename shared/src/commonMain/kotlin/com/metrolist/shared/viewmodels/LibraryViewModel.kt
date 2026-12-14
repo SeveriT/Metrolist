@@ -14,6 +14,7 @@ import com.metrolist.shared.db.entities.Song
 import com.metrolist.shared.db.entities.toSongItem
 import com.metrolist.shared.db.preserveKnownPlaylistEditability
 import com.metrolist.shared.db.refreshHistoryPlaylists
+import com.metrolist.shared.db.refreshNewReleasesPlaylist
 import com.metrolist.shared.db.repairRemotePlaylistMembership
 import com.metrolist.shared.db.syncRemoteLibraryItems
 import com.metrolist.shared.db.syncRemotePlaylists
@@ -856,7 +857,11 @@ class LibraryViewModel(
         collections: Set<LocalLibraryCollection>,
     ): List<YTItem> =
         withContext(Dispatchers.Default) {
-            if (LocalLibraryCollection.PLAYLISTS in collections) database.refreshHistoryPlaylists()
+            if (LocalLibraryCollection.PLAYLISTS in collections) {
+                database.refreshHistoryPlaylists()
+                // Fork: weekly new releases playlist; network work, so it runs beside the library load.
+                scope.launch(Dispatchers.Default) { database.refreshNewReleasesPlaylist(repository) }
+            }
             loadLocalItems(database, collections)
         }
 

@@ -1783,6 +1783,9 @@
     <string name="playback_pitch">Sävelkorkeus (puolisävelaskeleet)</string>
     <string name="history_playlist_monthly">Kuukauden suosikkikappaleet</string>
     <string name="settings_history_playlists">Soittolistat kuunteluhistoriasta</string>
+    <string name="new_releases_playlist">Uudet julkaisut sinulle</string>
+    <string name="settings_new_releases_playlist">Uudet julkaisut sinulle</string>
+    <string name="settings_new_releases_playlist_desc">Soittolista uusista kappaleista artisteilta, joita kuuntelet, sekä muista uusista julkaisuista. Päivittyy joka perjantai ja näkyy kirjastossasi.</string>
     <string name="settings_history_playlists_desc">Luo viikoittaisia ja kuukausittaisia soittolistoja kuunteluhistoriastasi. Ne päivittyvät automaattisesti ja ilmestyvät kirjastoosi.</string>
     <string name="history_playlist_weekly">Viikon suosikkikappaleet</string>
     <string name="connected_devices">Yhdistetyt laitteet</string>
