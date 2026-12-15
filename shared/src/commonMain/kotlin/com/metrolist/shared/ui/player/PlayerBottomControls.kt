@@ -91,7 +91,7 @@ internal fun Modifier.focusedPlayerBorder(
 /** Fork: how much shorter the phone player's regular collapsed bottom bar is than upstream's (16 dp top space -> 4 dp). */
 internal val PlayerBottomBarTrim = 12.dp
 
-/** Fork: equal space above (below the seek bar) and below (above the bottom bar) the play/skip row. */
+/** Fork: space between the seek bar's time labels and the play/skip row. */
 internal val PlayerControlsGap = 14.dp
 
 @Composable

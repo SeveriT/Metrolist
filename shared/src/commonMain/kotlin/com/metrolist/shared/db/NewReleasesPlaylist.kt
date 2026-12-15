@@ -60,16 +60,23 @@ private val json = Json { ignoreUnknownKeys = true }
 
 fun isNewReleasesPlaylistId(id: String): Boolean = id == NEW_RELEASES_PLAYLIST_ID
 
-/** Week number that changes every Friday at 00:00 local time (1970-01-01 was a Thursday, so day 1 is a Friday). */
+/** Hour on Friday (local time) when a new week starts, so the playlist has the night's releases. */
+private const val WEEK_START_HOUR = 5
+
+/**
+ * Week number that changes every Friday at [WEEK_START_HOUR]:00 local time
+ * (1970-01-01 was a Thursday, so day 1 is a Friday). Hours before it count as the previous day.
+ */
 internal fun releaseWeekKey(
     nowMs: Long,
     zone: TimeZone = TimeZone.currentSystemDefault(),
 ): Int {
-    val days = Instant.fromEpochMilliseconds(nowMs).toLocalDateTime(zone).date.toEpochDays().toLong()
+    val local = Instant.fromEpochMilliseconds(nowMs).toLocalDateTime(zone)
+    val days = local.date.toEpochDays().toLong() - if (local.hour < WEEK_START_HOUR) 1 else 0
     return (days - 1).floorDiv(7L).toInt()
 }
 
-/** Rebuilds the playlist once per Friday-to-Thursday week; cheap no-op otherwise. */
+/** Rebuilds the playlist once per week (Friday 05:00 to Friday 05:00); cheap no-op otherwise. */
 suspend fun MusicDatabase.refreshNewReleasesPlaylist(
     repository: YouTubeRepository,
     nowMs: Long = Clock.System.now().toEpochMilliseconds(),
