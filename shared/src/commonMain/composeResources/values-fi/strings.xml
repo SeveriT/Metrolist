@@ -2890,4 +2890,8 @@
     <string name="car_lights_send_now">Lähetä värit nyt</string>
     <string name="car_lights_send_now_description">Lähetä nykyiset teemavärit uudelleen</string>
     <string name="linux_audio_legacy_fallback">Metrolist käyttää Linuxissa äänentoistoon PipeWirea. PipeWire ei ole käytettävissä, joten toisto käyttää vanhaa äänilähtöä. PulseAudion käyttäjät voivat jatkaa kuuntelua tai siirtyä PipeWireen.</string>
+    <!-- Fork: pin a playlist to the top of Library. -->
+    <string name="pin_to_library">Kiinnitä kirjaston alkuun</string>
+    <string name="unpin_from_library">Irrota kirjaston alusta</string>
+    <string name="lyrics_progressive_blur_strength">Sumennuksen voimakkuus</string>
 </resources>

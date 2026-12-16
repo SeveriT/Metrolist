@@ -110,13 +110,18 @@ private fun PlaylistHeaderArtwork(
     fallbackIcon: ImageVector?,
     modifier: Modifier,
 ) {
+    // Fork: also finds the user's cover when the page was opened from an item without it (Speed Dial, Home, search).
+    val customCovers by rememberPlaylistCustomCovers()
+    val customThumbnail =
+        playlist?.customThumbnail?.takeIf(String::isNotBlank)
+            ?: playlist?.let { PlaylistCustomCovers.coverFor(customCovers, it.id) }
     when {
         cover != null -> {
             Image(painterResource(cover), null, modifier)
         }
 
-        !playlist?.customThumbnail.isNullOrBlank() -> {
-            PlaylistCoverImage(url = playlist.customThumbnail, modifier = modifier)
+        customThumbnail != null -> {
+            PlaylistCoverImage(url = customThumbnail, modifier = modifier)
         }
 
         playlist?.isLocal == true -> {

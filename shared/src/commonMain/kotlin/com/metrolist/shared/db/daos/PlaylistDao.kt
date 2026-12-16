@@ -149,6 +149,10 @@ interface PlaylistDao {
     )
     fun songInOwnPlaylists(songId: String): Flow<Boolean>
 
+    /** Fork: every playlist cover the user picked, so covers show wherever the playlist appears. */
+    @Query("SELECT id, browseId, customThumbnailUrl FROM playlist WHERE customThumbnailUrl IS NOT NULL AND customThumbnailUrl != ''")
+    fun customPlaylistCovers(): Flow<List<PlaylistCustomCover>>
+
     @Query("SELECT DISTINCT playlistId, songId FROM playlist_song_map WHERE playlistId IN (:playlistIds) AND songId IN (:songIds)")
     suspend fun playlistSongMembershipChunk(
         playlistIds: List<String>,
@@ -442,4 +446,11 @@ data class WidgetPlaylist(
     val thumbnailUrl: String?,
     val customThumbnailUrl: String?,
     val isLocal: Boolean,
+)
+
+/** Fork: a playlist's own cover, by local id and YouTube browse id. */
+data class PlaylistCustomCover(
+    val id: String,
+    val browseId: String?,
+    val customThumbnailUrl: String?,
 )

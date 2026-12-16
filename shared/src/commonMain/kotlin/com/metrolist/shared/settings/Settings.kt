@@ -597,6 +597,9 @@ class Settings(
     var lyricsActiveByRealTiming by preference(LyricsActiveByRealTimingKey, false)
     var lyricsProgressiveBlur by preference(LyricsProgressiveBlurKey, false)
 
+    // Fork: strongest blur (dp) of the progressive lyrics blur, at the edges.
+    var lyricsProgressiveBlurStrength by preference(8f)
+
     var lyricsTextPosition by preference("CENTER")
     var activeLyricsTextPosition by preference(ActiveLyricsTextPositionKey, "CENTER")
     var lyricsShareImageStyle by preference(LyricsShareImageStyleKey, "")
@@ -694,6 +697,9 @@ class Settings(
     var newReleasesWeek by preference(-1)
     var newReleasesSeenJson by preference("")
     var newReleasesBuildVersion by preference(0)
+
+    // Fork: playlists pinned to the top of Library, in their pinned order (one playlist id per line).
+    var pinnedLibraryPlaylists by preference("")
     var ytmSync by preference(true)
     var queueYouTubeHistoryWhenOffline by preference(false)
     var queuedYouTubeHistoryJson by preference(QueuedYouTubeHistoryJsonKey, "")

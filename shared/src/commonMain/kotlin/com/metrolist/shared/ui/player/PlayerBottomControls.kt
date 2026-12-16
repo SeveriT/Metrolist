@@ -91,7 +91,7 @@ internal fun Modifier.focusedPlayerBorder(
 /** Fork: how much shorter the phone player's regular collapsed bottom bar is than upstream's (16 dp top space -> 4 dp). */
 internal val PlayerBottomBarTrim = 12.dp
 
-/** Fork: space between the seek bar's time labels and the play/skip row. */
+/** Fork: equal space above (below the seek bar) and below (above the bottom bar) the play/skip row. */
 internal val PlayerControlsGap = 14.dp
 
 @Composable
@@ -267,6 +267,14 @@ internal fun PlayerBottomControls(
                             ?.takeIf { sleepTimerState.isActive }
                             ?.let(::formatSleepTimerRemaining),
                     sleepTimerContentDescription = sleepTimerContentDescription(sleepTimerState),
+                    onAddToPlaylistClick =
+                        onAddToPlaylist?.let { addToPlaylist ->
+                            {
+                                hapticManager.perform(HapticEvent.PRESS)
+                                addToPlaylist()
+                            }
+                        },
+                    isInPlaylist = isInPlaylist,
                     onDeviceConnectClick = onDeviceConnectClick,
                     isDeviceConnectActive = isDeviceConnectActive,
                     onCastClick = onCastClick,
@@ -307,14 +315,6 @@ internal fun PlayerBottomControls(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                }
-
-                if (onAddToPlaylist != null) {
-                    AddToPlaylistButton(
-                        isInPlaylist = isInPlaylist,
-                        onClick = onAddToPlaylist,
-                        size = touchTarget,
-                    )
                 }
 
                 FilledTonalIconButton(

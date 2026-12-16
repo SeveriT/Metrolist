@@ -161,7 +161,6 @@ internal val LocalCompactPlayerLyrics = staticCompositionLocalOf { false }
 private val LYRICS_FADE_TOP_DP = 130.dp
 private val LYRICS_FADE_BOTTOM_DP = 160.dp
 private val LYRICS_KEEP_ALIVE_ZONE_BASE_DP = 350.dp
-private const val LYRICS_PROGRESSIVE_BLUR_MAX_DP = 8f
 
 private fun visibleLyricsLinePosition(
     sourceIndex: Int,
@@ -1190,7 +1189,8 @@ fun LyricsView(
                                     topEndFraction = blurTopEndFraction,
                                     bottomStartFraction = blurBottomStartFraction,
                                     bottomEndFraction = { 1f },
-                                    maxRadius = LYRICS_PROGRESSIVE_BLUR_MAX_DP.dp,
+                                    // Fork: user-set strength (Settings → Lyrics → Progressive lyrics blur).
+                                    maxRadius = Settings.shared.lyricsProgressiveBlurStrength.dp,
                                     enabled = progressiveBlurEnabled,
                                 ),
                     ) {

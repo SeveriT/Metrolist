@@ -48,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -139,6 +140,7 @@ import com.metrolist.shared.ui.components.ExpressiveFilterChip
 import com.metrolist.shared.ui.components.GridCard
 import com.metrolist.shared.ui.components.ListCard
 import com.metrolist.shared.ui.components.ReorderMenu
+import com.metrolist.shared.ui.components.SpeedDialPinBadge
 import com.metrolist.shared.ui.components.albumPlayOverlay
 import com.metrolist.shared.ui.components.isHiddenByAiLabel
 import com.metrolist.shared.ui.components.libraryArtwork
@@ -477,10 +479,18 @@ fun LibraryContent(
             ContainedLoadingIndicator(Modifier.align(Alignment.Center))
             return@Box
         }
+        // Fork: pinned playlists (LibraryPins) come first; the order is kept here while dragging and saved when it ends.
+        val storedPins = Settings.shared.pinnedLibraryPlaylists
+        var pinOrder by remember(storedPins) { mutableStateOf(LibraryPins.parse(storedPins)) }
+        val pinsApply = searchQuery.isBlank() && (effectiveFilter == null || effectiveFilter == LibraryFilter.PLAYLISTS)
+        val pinMoved = remember { mutableStateOf(false) }
         val searchedItems =
-            remember(prepared, reorderEnabled, reorderOrder) {
-                if (reorderEnabled) orderLibraryItems(prepared, reorderOrder) else prepared
+            remember(prepared, reorderEnabled, reorderOrder, pinOrder, pinsApply) {
+                (if (reorderEnabled) orderLibraryItems(prepared, reorderOrder) else prepared)
+                    .let { if (pinsApply) it.withPinnedPlaylistsFirst(pinOrder) else it }
             }
+
+        fun isPinnedHere(item: YTItem): Boolean = pinsApply && item is PlaylistItem && item.id in pinOrder
 
         val haptics = rememberMetrolistHaptics()
 
@@ -546,16 +556,26 @@ fun LibraryContent(
                             scrollThresholdPadding = PaddingValues(top = topPadding, bottom = bottomPadding + extraBottomPadding),
                             scrollMoveMode = ScrollMoveMode.INSERT,
                         ) { from, to ->
-                            if (reorderEnabled) {
-                                val fromItem = searchedItems.firstOrNull { it.libraryReorderKey == from.key }
-                                val toItem = searchedItems.firstOrNull { it.libraryReorderKey == to.key }
-                                if (fromItem != null && toItem != null) moveItem(fromItem, toItem, persist = false)
+                            val fromItem = searchedItems.firstOrNull { it.libraryReorderKey == from.key }
+                            val toItem = searchedItems.firstOrNull { it.libraryReorderKey == to.key }
+                            if (fromItem != null && toItem != null) {
+                                if (isPinnedHere(fromItem)) {
+                                    // Fork: a pinned playlist only moves among the other pinned ones.
+                                    if (isPinnedHere(toItem)) {
+                                        pinOrder = pinOrder.movePinned(fromItem.id, toItem.id)
+                                        pinMoved.value = true
+                                        haptics.perform(HapticEvent.DRAG_SNAP)
+                                    }
+                                } else if (reorderEnabled) {
+                                    moveItem(fromItem, toItem, persist = false)
+                                }
                             }
                         }
                     // Saving on every swap re-prepares the list mid-drag and makes the rows jump, so save once the drag ends.
                     val dragging = reorderState.isAnyItemDragging
                     LaunchedEffect(dragging) {
                         if (!dragging && reorderOrder != manualOrder) onManualOrderChange(reorderOrder)
+                        if (!dragging && pinOrder != LibraryPins.parse(storedPins)) LibraryPins.save(pinOrder)
                     }
                     val reorderScrollConnection =
                         remember(reorderState) { LibraryReorderScrollConnection { reorderState.isAnyItemDragging } }
@@ -700,7 +720,23 @@ fun LibraryContent(
                                         .getOrNull(targetIndex)
                                         ?.takeIf { targetIndex != index }
                                         ?.let { { moveItem(item, it) } }
-                                ReorderableItem(reorderState, key = item.libraryReorderKey, enabled = reorderEnabled) {
+                                val pinned = isPinnedHere(item)
+                                ReorderableItem(reorderState, key = item.libraryReorderKey, enabled = reorderEnabled || pinned) {
+                                    // Fork: long press drags a pinned playlist; releasing without moving opens its menu.
+                                    val pinDrag: ((() -> Unit) -> Modifier)? =
+                                        if (pinned) {
+                                            { onLongPressWithoutMove ->
+                                                Modifier.longPressDraggableHandle(
+                                                    onDragStarted = {
+                                                        pinMoved.value = false
+                                                        haptics.perform(HapticEvent.DRAG_START)
+                                                    },
+                                                    onDragStopped = { if (!pinMoved.value) onLongPressWithoutMove() },
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        }
                                     val dragHandleModifier =
                                         Modifier.draggableHandle(
                                             enabled = reorderEnabled,
@@ -708,14 +744,15 @@ fun LibraryContent(
                                             dragGestureDetector =
                                                 if (isDesktop) DragGestureDetector.Press else DragGestureDetector.LongPress,
                                         )
-                                    itemContainer(
-                                        HiddenLibraryItem.from(item),
-                                        item,
-                                        isGridView,
-                                        {
-                                            dispatchLibraryItemClick(searchedItems, index, onPlaySongs, onItemClick)
-                                        },
-                                    ) {
+                                    CompositionLocalProvider(LocalLibraryPinDrag provides pinDrag) {
+                                        itemContainer(
+                                            HiddenLibraryItem.from(item),
+                                            item,
+                                            isGridView,
+                                            {
+                                                dispatchLibraryItemClick(searchedItems, index, onPlaySongs, onItemClick)
+                                            },
+                                        ) {
                                         LibraryItem(
                                             artistLabel = text.artist,
                                             item = item,
@@ -723,6 +760,7 @@ fun LibraryContent(
                                             artworkModifier = sharedArtwork(item.libraryReorderKey),
                                             isCurrent = item is SongItem && playback.isCurrent,
                                             isPlaying = playback.isPlaying,
+                                            isPinned = pinned,
                                             onAlbumPlay =
                                                 (item as? AlbumItem)?.let { album ->
                                                     onPlayAlbum?.let { play -> { play(album) } }
@@ -744,6 +782,7 @@ fun LibraryContent(
                                                     null
                                                 },
                                         )
+                                    }
                                     }
                                 }
                             }
@@ -1150,6 +1189,8 @@ private fun LibraryItem(
     onAlbumPlay: (() -> Unit)? = null,
     isCurrent: Boolean,
     isPlaying: Boolean,
+    // Fork: shows Speed Dial's pin badge on playlists pinned to the top of Library.
+    isPinned: Boolean = false,
 ) {
     if (item.isHiddenByAiLabel()) return
     val artworkOverlay: (@Composable BoxScope.() -> Unit)? =
@@ -1219,7 +1260,14 @@ private fun LibraryItem(
                 isCurrent = isCurrent,
                 isPlaying = isPlaying,
             )
-            if (isDownloaded) DownloadedCollectionIcon(Modifier.align(Alignment.TopEnd).padding(8.dp))
+            Row(
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isDownloaded) DownloadedCollectionIcon()
+                if (isPinned) SpeedDialPinBadge()
+            }
             reorderHandle?.invoke(Modifier.align(Alignment.TopStart))
         }
     } else {
@@ -1249,6 +1297,7 @@ private fun LibraryItem(
                 )
             }
             if (isDownloaded) DownloadedCollectionIcon(Modifier.padding(horizontal = 8.dp))
+            if (isPinned) SpeedDialPinBadge(Modifier.padding(horizontal = 8.dp))
             reorderHandle?.invoke(Modifier)
         }
     }

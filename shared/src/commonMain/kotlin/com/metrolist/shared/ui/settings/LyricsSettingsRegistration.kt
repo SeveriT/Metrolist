@@ -227,6 +227,18 @@ internal fun SettingsUiRegistryBuilder.registerLyricsSettings(host: SharedSettin
                 description = stringResource(Res.string.lyrics_progressive_blur_description),
                 checked = settings.lyricsProgressiveBlur,
             ) { settings.lyricsProgressiveBlur = it }
+            // Fork: how strongly the lines farthest from the active one blur.
+            if (settings.lyricsProgressiveBlur) {
+                inlineSlider(
+                    id = "lyricsProgressiveBlurStrength",
+                    title = stringResource(Res.string.lyrics_progressive_blur_strength),
+                    valueLabel = settings.lyricsProgressiveBlurStrength.roundToInt().toString(),
+                    value = settings.lyricsProgressiveBlurStrength,
+                    defaultValue = settings.defaultValue(settings::lyricsProgressiveBlurStrength),
+                    range = 2f..24f,
+                    steps = 21,
+                ) { settings.lyricsProgressiveBlurStrength = it.roundToInt().toFloat() }
+            }
             if (settings.playerBackgroundStyle == PlayerBackgroundStyle.LIQUID) {
                 switch(
                     id = "lyricsPlusLighter",

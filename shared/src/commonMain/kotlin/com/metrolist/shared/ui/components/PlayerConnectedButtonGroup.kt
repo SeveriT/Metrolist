@@ -48,6 +48,7 @@ import com.metrolist.shared.ui.icons.SmartShuffleIcon
 import com.metrolist.shared.ui.navigation.navigationPopupSource
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import org.jetbrains.compose.resources.stringResource
+import com.metrolist.shared.generated.resources.add_to_playlist
 
 @Composable
 fun PlayerConnectedButtonGroup(
@@ -73,6 +74,9 @@ fun PlayerConnectedButtonGroup(
     isSleepTimerActive: Boolean = false,
     sleepTimerDisplay: String? = null,
     sleepTimerContentDescription: String? = null,
+    // Fork: Add to playlist takes the sleep timer's place (the sleep timer is in the player menu).
+    onAddToPlaylistClick: (() -> Unit)? = null,
+    isInPlaylist: Boolean = false,
     onVideoClick: (() -> Unit)? = null,
     isVideoActive: Boolean = false,
     isVideoEnabled: Boolean = true,
@@ -96,7 +100,19 @@ fun PlayerConnectedButtonGroup(
                 onClick = onQueueClick,
                 checked = isQueueActive,
             ),
-            onSleepTimerClick?.let {
+            onAddToPlaylistClick?.let {
+                PlayerControlAction(
+                    icon =
+                        if (isInPlaylist) {
+                            MetrolistIcons.AutoMirrored.Outlined.PlaylistAddCheck
+                        } else {
+                            MetrolistIcons.AutoMirrored.Outlined.PlaylistAdd
+                        },
+                    contentDescription = stringResource(Res.string.add_to_playlist),
+                    onClick = it,
+                    checked = isInPlaylist,
+                )
+            } ?: onSleepTimerClick?.let {
                 PlayerControlAction(
                     icon = MetrolistIcons.Default.Bedtime,
                     contentDescription = sleepTimerContentDescription ?: stringResource(Res.string.sleep_timer),

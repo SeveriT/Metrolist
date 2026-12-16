@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import com.metrolist.shared.generated.resources.Res
@@ -17,8 +18,11 @@ fun PlaylistCoverImage(
     playlist: PlaylistItem,
     modifier: Modifier = Modifier,
 ) {
+    // Fork: items that only carry YouTube's thumbnail (Speed Dial, Home, search) still show the user's cover.
+    val customCovers by rememberPlaylistCustomCovers()
+    val customThumbnail = playlist.customThumbnail ?: PlaylistCustomCovers.coverFor(customCovers, playlist.id)
     PlaylistCoverImage(
-        url = libraryArtwork(playlist.id, playlist.thumbnail, playlist.customThumbnail),
+        url = libraryArtwork(playlist.id, playlist.thumbnail, customThumbnail),
         modifier = modifier,
     )
 }

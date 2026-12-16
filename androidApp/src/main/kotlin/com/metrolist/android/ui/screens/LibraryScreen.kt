@@ -180,6 +180,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.stringResource
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
+import com.metrolist.shared.ui.screens.LibraryPins
+import com.metrolist.shared.ui.screens.LocalLibraryPinDrag
+import com.metrolist.shared.ui.components.PlayerMenuAction
+import com.metrolist.shared.generated.resources.pin_to_library
+import com.metrolist.shared.generated.resources.unpin_from_library
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -597,16 +602,22 @@ fun LibraryScreen(
                     onLoadMoreContentMatches = viewModel.shared::loadMoreContentMatches,
                     onSearchDescendingChange = viewModel.shared::setSearchDescending,
                     itemContainer = { hiddenItem, item, isGridView, onClick, itemContent ->
+                        // Fork: pinned playlists drag on long press; the menu opens when the press ends without a move.
+                        val pinDrag = LocalLibraryPinDrag.current
                         val content: @Composable () -> Unit = {
                             LibraryItemContainer(
                                 isGridView = isGridView,
                                 onMenuClick = { menuItem = hiddenItem to item },
                                 modifier =
-                                    Modifier.combinedClickable(
-                                        onClick = onClick,
-                                        onLongClickLabel = moreOptionsLabel,
-                                        onLongClick = { menuItem = hiddenItem to item },
-                                    ),
+                                    if (pinDrag != null) {
+                                        pinDrag { menuItem = hiddenItem to item }.combinedClickable(onClick = onClick)
+                                    } else {
+                                        Modifier.combinedClickable(
+                                            onClick = onClick,
+                                            onLongClickLabel = moreOptionsLabel,
+                                            onLongClick = { menuItem = hiddenItem to item },
+                                        )
+                                    },
                                 content = itemContent,
                             )
                         }
@@ -771,6 +782,21 @@ fun LibraryScreen(
                     onHideFromLibrary = hideFromLibrary.takeUnless { isHistoryPlaylist },
                     onExport = { exportItem = item },
                     loadSongs = { loadSongs(item) },
+                    additionalActions =
+                        listOf(
+                            // Fork: pin to the top of Library (LibraryPins).
+                            if (LibraryPins.isPinned(item)) {
+                                PlayerMenuAction(MetrolistIcons.Outlined.KeepOff, stringResource(Res.string.unpin_from_library)) {
+                                    LibraryPins.toggle(item)
+                                    menuItem = null
+                                }
+                            } else {
+                                PlayerMenuAction(MetrolistIcons.Filled.PushPin, stringResource(Res.string.pin_to_library)) {
+                                    LibraryPins.toggle(item)
+                                    menuItem = null
+                                }
+                            },
+                        ),
                 )
             }
 

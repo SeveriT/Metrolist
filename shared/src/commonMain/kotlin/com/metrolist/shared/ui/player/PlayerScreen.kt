@@ -1321,7 +1321,7 @@ fun PlayerScreen(
                 )
             // Without the TV drag handle, the bottom controls with the moved actions fit the plain peek height.
             val usesCompactQueuePeek = playerActionsAtBottom && !isTv
-            // Fork: phone modern/vintage players space the play/skip row evenly above the bottom bar, and the
+            // Fork: phone modern/vintage players get equal PlayerControlsGap space around the play/skip row, and the
             // regular bottom bar is PlayerBottomBarTrim shorter (TV and classic keep upstream's layout).
             val forkPhoneSpacing = playerType != PlayerType.CLASSIC && !isTv
             val bottomBarTrim = if (forkPhoneSpacing && !usesCompactQueuePeek) PlayerBottomBarTrim else 0.dp
@@ -3033,11 +3033,12 @@ fun PlayerScreen(
                                     Spacer(
                                         modifier =
                                             Modifier.height(
-                                                // Fork: the gap between the play/skip row and the bottom bar's buttons equals the gap
-                                                // from those buttons to the bottom of the screen (measured on the S23: 25 dp each).
+                                                // Fork: leaves PlayerControlsGap between the controls and the bottom bar's buttons, which
+                                                // start QueuePeekHeight (compact: QueuePeekHeight - 8 dp) above the bottom.
                                                 when {
                                                     compactLyrics -> queueCollapsedBound - navigationBarBottomPadding
-                                                    forkPhoneSpacing -> queueCollapsedBound + 1.dp
+                                                    forkPhoneSpacing && usesCompactQueuePeek -> QueuePeekHeight - 8.dp + PlayerControlsGap
+                                                    forkPhoneSpacing -> QueuePeekHeight + PlayerControlsGap
                                                     usesCompactQueuePeek -> QueuePeekHeight
                                                     else -> QueuePeekHeight + 32.dp
                                                 },

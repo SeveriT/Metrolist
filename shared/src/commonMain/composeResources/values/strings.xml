@@ -5991,4 +5991,8 @@
     <string name="diagnostics_unavailable" translatable="false">unavailable</string>
     <string name="diagnostics_android" translatable="false">Android</string>
     <string name="linux_audio_legacy_fallback">Metrolist uses PipeWire for audio on Linux. PipeWire is unavailable, so playback is using the legacy audio output. PulseAudio users can keep listening or switch to PipeWire.</string>
+    <!-- Fork: pin a playlist to the top of Library. -->
+    <string name="pin_to_library">Pin to top of Library</string>
+    <string name="unpin_from_library">Unpin from Library</string>
+    <string name="lyrics_progressive_blur_strength">Blur strength</string>
 </resources>

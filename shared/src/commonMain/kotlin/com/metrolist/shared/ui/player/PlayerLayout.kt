@@ -1161,6 +1161,14 @@ internal fun LandscapePlayerContent(
                         ?.takeIf { sleepTimerState.isActive }
                         ?.let(::formatSleepTimerRemaining),
                 sleepTimerContentDescription = sleepTimerContentDescription(sleepTimerState),
+                onAddToPlaylistClick =
+                    onAddToPlaylist?.let { addToPlaylist ->
+                        {
+                            hapticManager.perform(HapticEvent.PRESS)
+                            addToPlaylist()
+                        }
+                    },
+                isInPlaylist = isInPlaylist,
                 touchTarget = if (compactHeight) 36.dp else 40.dp,
             )
         }
@@ -1265,23 +1273,8 @@ internal fun LandscapePlayerContent(
                     ) {
                         buttonGroup(Modifier.weight(1f, fill = false))
 
-                        // Fork: Add to playlist right beside the more-options button, as in portrait (one
-                        // group, so the row's SpaceBetween doesn't push them apart).
-                        Row(
-                            modifier = Modifier.padding(start = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (onAddToPlaylist != null) {
-                                AddToPlaylistButton(
-                                    isInPlaylist = isInPlaylist,
-                                    onClick = onAddToPlaylist,
-                                    size = if (compactHeight) 36.dp else 40.dp,
-                                    iconSize = 20.dp,
-                                )
-                            }
-                            overflowButton()
-                        }
+                        // Fork: Add to playlist sits in the button group, in the sleep timer's place.
+                        Box(Modifier.padding(start = 8.dp)) { overflowButton() }
                     }
                 }
             }
