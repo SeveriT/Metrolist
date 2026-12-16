@@ -10,7 +10,7 @@ A personal fork of [Metrolist](https://github.com/MetrolistGroup/Metrolist), the
 ## Changes in this fork
 
 - **Smart shuffle:** a third shuffle mode that mixes recommendations into playlists and albums
-- **Add to playlist** button next to ⋮ in the player; shows a check if the song is already saved
+- **Add to playlist** button in the player's button group (in place of the sleep timer); shows a check if the song is already saved
 - **Player layout:** play controls centred between progress bar and bottom row; Repeat before Lyrics
 - **Landscape player:** progress bar at the vertical centre
 - **Fullscreen lyrics:** ··· becomes Next track
@@ -19,6 +19,7 @@ A personal fork of [Metrolist](https://github.com/MetrolistGroup/Metrolist), the
 - **Navbar stays visible** on albums, artists, playlists and History
 - **Rounded page corners** under the top bar
 - **Queue:** tap jumps to a song, long press selects
+- **Pinned playlists:** pin playlists to the top of Library and long-press to drag them into order
 - **Spotify-style explicit badge**
 - **New releases for you:** weekly playlist from your top artists, every Friday (Settings → Auto playlists)
 - **Top 100:** each play counts up to 5 minutes, so long album videos don't top the list
