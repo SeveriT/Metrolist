@@ -102,6 +102,7 @@ import com.metrolist.shared.generated.resources.try_again
 import com.metrolist.shared.generated.resources.you
 import com.metrolist.shared.model.AlbumItem
 import com.metrolist.shared.model.ArtistItem
+import com.metrolist.shared.model.BuiltinPlaylist
 import com.metrolist.shared.model.EpisodeItem
 import com.metrolist.shared.model.PlaylistItem
 import com.metrolist.shared.model.PlaylistSongSort
@@ -127,6 +128,7 @@ import com.metrolist.shared.settings.LibraryGridPinch
 import com.metrolist.shared.settings.LibrarySorting
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.settings.displayName
+import com.metrolist.shared.settings.displayNames
 import com.metrolist.shared.settings.displayTitle
 import com.metrolist.shared.settings.moveLibraryItems
 import com.metrolist.shared.settings.orderLibraryItems
@@ -308,7 +310,7 @@ fun LibraryContent(
     val effectiveFilter = selectedFilter.takeUnless { it == LibraryFilter.PODCASTS && Settings.shared.hidePodcasts }
     val effectiveSortType = sortType.takeIf { it.isAvailableFor(effectiveFilter) } ?: LibrarySortType.RECENTLY_ADDED
     val likedSongs by SongLikeState.likedSongsFlow.collectAsStateWithLifecycle()
-    val contentItems =
+    val storedContentItems =
         when (effectiveFilter) {
             LibraryFilter.ALBUMS -> {
                 albumItems ?: items
@@ -333,6 +335,19 @@ fun LibraryContent(
 
             else -> {
                 items
+            }
+        }
+    val weeklyTitle = stringResource(BuiltinPlaylist.WEEKLY.title)
+    val monthlyTitle = stringResource(BuiltinPlaylist.MONTHLY.title)
+    val contentItems =
+        remember(storedContentItems, weeklyTitle, monthlyTitle) {
+            storedContentItems.map { item ->
+                when {
+                    item !is PlaylistItem -> item
+                    item.id == BuiltinPlaylist.WEEKLY.id -> item.copy(title = weeklyTitle)
+                    item.id == BuiltinPlaylist.MONTHLY.id -> item.copy(title = monthlyTitle)
+                    else -> item
+                }
             }
         }
     val searchMatches = contentMatchedSongs.takeIf { effectiveFilter == null || effectiveFilter == LibraryFilter.TRACKS }.orEmpty()
@@ -1202,11 +1217,11 @@ private fun LibraryItem(
     val subtitle =
         when (item) {
             is SongItem -> {
-                item.artists.joinToString { it.displayName }
+                item.artists.displayNames()
             }
 
             is AlbumItem -> {
-                item.artists.joinToString { it.displayName }
+                item.artists.displayNames()
             }
 
             is ArtistItem -> {

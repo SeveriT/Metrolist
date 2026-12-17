@@ -8,7 +8,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -85,20 +84,8 @@ internal fun <T> FloatingNavigation(
     showActionSlot: Boolean = false,
 ) {
     val density = LocalDensity.current
-    AnimatedVisibility(
-        visible = navigationVisible,
-        modifier = modifier,
-        enter =
-            expandVertically(
-                animationSpec = spring(dampingRatio = 0.9f, stiffness = 700f),
-                expandFrom = Alignment.Bottom,
-            ),
-        exit =
-            shrinkVertically(
-                animationSpec = spring(dampingRatio = 0.9f, stiffness = 700f),
-                shrinkTowards = Alignment.Bottom,
-            ),
-    ) {
+    // Snap like the classic bar: animating the size clips the pill and moves the mini player every frame.
+    if (navigationVisible) {
         FloatingNavigationBar(
             items = items,
             selectedKey = selectedKey,
@@ -108,7 +95,7 @@ internal fun <T> FloatingNavigation(
             action = action,
             showActionSlot = showActionSlot,
             modifier =
-                Modifier.onSizeChanged { size ->
+                modifier.onSizeChanged { size ->
                     onBarHeightChanged(with(density) { size.height.toDp() })
                 },
         )
