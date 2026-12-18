@@ -1734,6 +1734,10 @@ fun MetrolistApp(
                                                                 libraryScrollToTopEvents,
                                                                 libraryViewModel,
                                                                 onSearchResultsVisible = { searchResultsVisible = it },
+                                                                onSearchInApp = { query ->
+                                                                    pendingSearchQuery = query
+                                                                    navigator.navigateToRoot(Screen.Search)
+                                                                },
                                                             )
                                                         }
                                                     CompositionLocalProvider(LocalHostDefaultProvider provides routeHostDefaults) {
@@ -2570,6 +2574,7 @@ fun getEntryProvider(
     libraryScrollToTopEvents: SharedFlow<Long>,
     libraryViewModel: LibraryViewModel,
     onSearchResultsVisible: (Boolean) -> Unit = {},
+    onSearchInApp: (String) -> Unit = {},
 ): (NavKey) -> NavEntry<NavKey> =
     entryProvider<NavKey> {
         entry<Screen.Home>(metadata = navTabMetadata) {
@@ -2670,6 +2675,7 @@ fun getEntryProvider(
             RecognitionScreen(
                 onNavigateBack = { navigator.goBack() },
                 onNavigateToHistory = { navigator.navigate(Screen.RecognitionHistory) },
+                onSearchInApp = onSearchInApp,
             )
         }
         entry<Screen.RecognitionHistory>(metadata = navTabMetadata) {

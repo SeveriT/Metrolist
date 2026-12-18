@@ -227,6 +227,7 @@ import com.metrolist.shared.ui.components.PlayerControlColors
 import com.metrolist.shared.ui.components.PlayerMenuAction
 import com.metrolist.shared.ui.components.PlayerPrimaryControls
 import com.metrolist.shared.ui.components.PopupVisibility
+import com.metrolist.shared.ui.components.SheetCollapseBackHandler
 import com.metrolist.shared.ui.components.SleepTimerDialog
 import com.metrolist.shared.ui.components.TopRoundedSurfaceShape
 import com.metrolist.shared.ui.components.VintageAudioVideoModeSwitcher
@@ -264,7 +265,6 @@ import com.metrolist.shared.ui.components.usesAdaptiveMonochromePlayerControls
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
-import com.metrolist.shared.ui.navigation.NavigationBackHandler
 import com.metrolist.shared.ui.navigation.blockInput
 import com.metrolist.shared.ui.theme.ComponentShapes
 import com.metrolist.shared.ui.theme.LocalPlayerDarkThemeColorScheme
@@ -1074,7 +1074,13 @@ fun PlayerScreen(
         derivedStateOf { bottomSheetState.progress > 0.2f && !bottomSheetState.isDismissed }
     }
 
-    NavigationBackHandler(enabled = isPlayerBackHandlerEnabled) {
+    val backClosesPlayer =
+        !showLyricsOffsetEditor && !uiState.isLyricsExpanded && !uiState.isQueueVisible && !(isFullscreen && !uiState.isLyricsVisible)
+    SheetCollapseBackHandler(
+        state = bottomSheetState,
+        enabled = isPlayerBackHandlerEnabled,
+        collapses = backClosesPlayer,
+    ) {
         when {
             showLyricsOffsetEditor -> showLyricsOffsetEditor = false
             uiState.isLyricsExpanded -> viewModel.setLyricsExpanded(false)
@@ -1119,7 +1125,6 @@ fun PlayerScreen(
         Settings.shared.isCanvasEnabled,
         Settings.shared.canvasEnabledSources,
         Settings.shared.canvasContentOrder,
-        Settings.shared.youtubeCanvasMode,
         Settings.shared.youtubeCanvasQuality,
         Settings.shared.animatedCoverResolution,
     ) { canvasLayers.failed = emptySet() }
@@ -1464,6 +1469,12 @@ fun PlayerScreen(
             val landscapeOverlayControls = supportsLandscapeOverlayControls && !isTv && playerType == PlayerType.MODERN
             val landscapeLyricsExpanded =
                 controlsBesideArtwork && canExpandLandscapeLyrics && uiState.isLyricsVisible && uiState.isLyricsExpanded
+            val hasSleepTimerButton =
+                when {
+                    isFullscreen -> true
+                    useLandscapeLayout -> !landscapeLyricsExpanded
+                    else -> !playerActionsAtBottom && !canvasMinimalUi && !(uiState.isLyricsVisible && uiState.isLyricsExpanded)
+                }
             LaunchedEffect(useLandscapeLayout, canExpandLandscapeLyrics, uiState.isLyricsExpanded) {
                 if (useLandscapeLayout && !canExpandLandscapeLyrics && uiState.isLyricsExpanded) {
                     viewModel.setLyricsExpanded(false)
@@ -2523,12 +2534,7 @@ fun PlayerScreen(
                                                         timingOffsetMs = uiState.lyricsOffsetMs,
                                                         isPlaying = isPlaying,
                                                         showLyrics = showActiveLyrics,
-                                                        textColor =
-                                                            if (usesFullscreenThumbnail || canvasMinimalUi) {
-                                                                Color.White
-                                                            } else {
-                                                                textBackgroundColor
-                                                            },
+                                                        textColor = textBackgroundColor,
                                                         isCasting = castState.isConnected,
                                                         isBuffering = castState.isBuffering,
                                                         hasBackground = usesFullscreenThumbnail || canvasMinimalUi,
@@ -3003,10 +3009,6 @@ fun PlayerScreen(
                                             canSeek = !isListenTogetherGuest,
                                             isCasting = castState.isConnected,
                                             songId = currentSong?.id,
-                                            progressColor =
-                                                textBackgroundColor.takeIf {
-                                                    whiteOverArtwork && playerType == PlayerType.MODERN
-                                                },
                                             isLive = uiState.isLive || playbackResource?.isLive == true,
                                         )
                                     }
@@ -3336,7 +3338,6 @@ fun PlayerScreen(
                                                 isVideoActive = isVideoModeActive,
                                                 isVideoEnabled = !isVideoModeResolving,
                                                 onCollapse = onClose.takeIf { playerActionsAtBottom },
-                                                // The player menu also opens the sleep timer.
                                                 showSleepTimerButton = !playerActionsAtBottom,
                                                 compactHandleSpace = usesCompactQueuePeek,
                                             )
@@ -3494,6 +3495,7 @@ fun PlayerScreen(
                             PopupVisibility(visible = showPlayerMenu) {
                                 platform.PlayerMenu(
                                     viewModel = viewModel,
+                                    hasSleepTimerButton = hasSleepTimerButton,
                                     onDismiss = { showPlayerMenu = false },
                                     onNavigateToAlbum = onNavigateToAlbum,
                                     onNavigateToArtist = onNavigateToArtist,

@@ -60,6 +60,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -154,6 +155,13 @@ object SpeedDialRemote {
     }
 }
 
+private const val RECENT_ROLL_LIMIT = 3
+
+private fun List<YTItem>.pickForRoll(recentKeys: List<String>): YTItem? {
+    val fresh = filterNot { canonicalHomeItemId(it) in recentKeys }
+    return fresh.randomOrNull() ?: minByOrNull { recentKeys.indexOf(canonicalHomeItemId(it)) }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SpeedDialGrid(
@@ -196,6 +204,7 @@ fun SpeedDialGrid(
     val rollProgress = remember { Animatable(0f) }
     val resultHighlight = remember { Animatable(0f) }
     var pendingRoll by remember { mutableStateOf<SpeedDialRollSelection?>(null) }
+    var recentRollKeys by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var highlightedItemKey by remember { mutableStateOf<String?>(null) }
     var diceFace by remember { mutableStateOf(5) }
     val playbackController = LocalPlaybackController.current
@@ -247,6 +256,7 @@ fun SpeedDialGrid(
                         .filterNot { it.isUnavailable }
                         .randomOrNull()
                 }
+            recentRollKeys = ((recentRollKeys - request.itemKey) + request.itemKey).takeLast(RECENT_ROLL_LIMIT)
             if (seed != null) playbackController.startRadio(seed) else currentOnItemClick(currentItem)
         } finally {
             pendingRoll = null
@@ -281,7 +291,7 @@ fun SpeedDialGrid(
                 motion = motion,
                 onRoll = {
                     if (currentRootActive && pendingRoll == null) {
-                        enabledItems.randomOrNull()?.let { item ->
+                        enabledItems.pickForRoll(recentRollKeys)?.let { item ->
                             haptics.perform(HapticEvent.DICE_ROLL)
                             pendingRoll = SpeedDialRollSelection(item)
                         }

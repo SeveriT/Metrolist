@@ -66,7 +66,6 @@ import com.metrolist.shared.settings.MusicVideoQuality
 import com.metrolist.shared.settings.PlayerBackgroundStyle
 import com.metrolist.shared.settings.PlayerThumbnailStyle
 import com.metrolist.shared.settings.Settings
-import com.metrolist.shared.settings.YouTubeCanvasMode
 import com.metrolist.shared.settings.targetHeight
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.state.SongLikeState
@@ -151,14 +150,12 @@ interface PlayerPlatformServices {
 
     suspend fun cachedMusicVideoCanvas(
         songId: String,
-        mode: YouTubeCanvasMode,
         quality: MusicVideoQuality,
     ): PlayerViewModel.MusicVideoCanvas? = null
 
     suspend fun prepareMusicVideoCanvas(
         songId: String,
         canvas: PlayerViewModel.MusicVideoCanvas,
-        mode: YouTubeCanvasMode,
         quality: MusicVideoQuality,
         preload: Boolean,
     ): PlayerViewModel.MusicVideoCanvas = canvas
@@ -496,7 +493,6 @@ class PlayerViewModel(
                         Settings.shared.enableAnimatedCovers,
                         Settings.shared.canvasEnabledSources,
                         Settings.shared.musicVideoPlaybackEnabled,
-                        Settings.shared.youtubeCanvasMode,
                         Settings.shared.youtubeCanvasQuality,
                         Settings.shared.animatedCoverResolution,
                         Settings.shared.playerThumbnailStyle == PlayerThumbnailStyle.FULLSCREEN,
@@ -646,7 +642,7 @@ class PlayerViewModel(
                 }
             }.launchIn(viewModelScope)
 
-        snapshotFlow { Settings.shared.youtubeCanvasQuality to Settings.shared.youtubeCanvasMode }
+        snapshotFlow { Settings.shared.youtubeCanvasQuality }
             .distinctUntilChanged()
             .onEach {
                 val current = _uiState.value.currentSong ?: return@onEach
@@ -815,9 +811,8 @@ class PlayerViewModel(
             return null
         }
         val songId = song.id
-        val mode = Settings.shared.youtubeCanvasMode
         val quality = Settings.shared.youtubeCanvasQuality
-        val cached = if (refresh) null else withContext(Dispatchers.IO) { platform.cachedMusicVideoCanvas(songId, mode, quality) }
+        val cached = if (refresh) null else withContext(Dispatchers.IO) { platform.cachedMusicVideoCanvas(songId, quality) }
         if (cached != null) return cached
         val resolved =
             withContext(Dispatchers.IO) {
@@ -843,7 +838,6 @@ class PlayerViewModel(
                 mapOf(
                     "queueSongId" to songId,
                     "counterpartPositionMap" to (resolved.positionMap != null).toString(),
-                    "canvasMode" to mode.name,
                     "refresh" to refresh.toString(),
                     "preload" to preload.toString(),
                 ),
@@ -867,9 +861,8 @@ class PlayerViewModel(
                     songId,
                     MusicVideoCanvas(
                         resource,
-                        youtubeCanvasPlaybackClips(mode, resource),
+                        youtubeCanvasPlaybackClips(resource),
                     ),
-                    mode,
                     quality,
                     preload,
                 )

@@ -578,7 +578,7 @@ internal class AndroidQueueCoordinator(
         castAutoplay: Boolean? = null,
     ) {
         val (playableSongs, adjustedStartIndex) =
-            filteredQueueSelection(songs, startIndex, BlockedContent.snapshot()::isBlocked) ?: return
+            filteredQueueSelection(songs, startIndex, queueBlockFilter()) ?: return
         val shuffleEnabled =
             newQueueShuffleEnabled(
                 requestedShuffle = shuffleModeEnabled,
@@ -595,7 +595,7 @@ internal class AndroidQueueCoordinator(
                     finite = finite ?: true,
                     explicitRadioQueue = radioQueue,
                     enabled = shuffleEnabled,
-                    preserveHistory = shuffleModeEnabled != true,
+                    preserveHistory = false,
                     positionMs = startPositionMs,
                 ),
             )
@@ -613,7 +613,7 @@ internal class AndroidQueueCoordinator(
                 recommendationsSongsOnly = songsOnly,
                 castAutoplay = castAutoplay,
             )
-            if (shuffleEnabled) player.toggleShuffle(preserveHistory = shuffleModeEnabled != true)
+            if (shuffleEnabled) player.toggleShuffle(preserveHistory = false)
             _shuffleModeEnabled.value = player.isShuffleEnabled
         }
     }
@@ -625,7 +625,7 @@ internal class AndroidQueueCoordinator(
         prepare: suspend (SongItem, () -> Boolean) -> Boolean,
     ): Boolean {
         val (playableSongs, adjustedStartIndex) =
-            filteredQueueSelection(songs, startIndex, BlockedContent.snapshot()::isBlocked) ?: return false
+            filteredQueueSelection(songs, startIndex, queueBlockFilter()) ?: return false
         val generation = ++remoteLoadGeneration
         val sessionId = queueSessionId
         val context = currentCoroutineContext()
@@ -645,7 +645,7 @@ internal class AndroidQueueCoordinator(
             val preparedQueue =
                 MusicQueue().apply {
                     setQueue(preparedSongs, adjustedStartIndex)
-                    if (shuffleEnabled) toggleShuffle(legacyShuffle = Settings.shared.useLegacyShuffle)
+                    if (shuffleEnabled) toggleShuffle(preserveHistory = false, legacyShuffle = Settings.shared.useLegacyShuffle)
                 }
             replaceQueueSession(preparedSongs, adjustedStartIndex, title, finite = true) {
                 player.restoreQueue(preparedQueue.snapshot())
@@ -703,7 +703,7 @@ internal class AndroidQueueCoordinator(
                             return@launch
                         }
                         playlistPage = next
-                        val additions = BlockedContent.filterPlayableSongs(next.songs.drop(previous.songs.size))
+                        val additions = playableQueueSongs(next.songs.drop(previous.songs.size))
                         appendPlaylistSongs(additions.fromPlaylist(continuationPlaylistId))
                     } while (playlistPage?.hasMore == true &&
                         // Shuffle can only mix songs that are already loaded, so it loads the whole playlist.
@@ -722,7 +722,7 @@ internal class AndroidQueueCoordinator(
         startPlaying: Boolean,
         remoteRepeatMode: DcRepeatMode? = null,
     ) {
-        if (seed.isUnavailable || BlockedContent.isBlocked(seed)) return
+        if (seed.isUnavailable || BlockedContent.isBlocked(seed) || SoundProof.matches(seed)) return
         val title = context.getString(R.string.song_mix_title, seed.title)
         val current = player.currentSong.value?.takeIf { it.id == seed.id }
         val remote =
@@ -928,7 +928,7 @@ internal class AndroidQueueCoordinator(
                             !replaceGeneratedSongs || index == currentIndex || !song.queueSourceTitle.isRecommendationGeneratedQueueSource()
                         }.mapTo(mutableSetOf(), SongItem::id)
                 songs.filter { song ->
-                    song.id !in retainedIds && !isSongBlocked(song.id) &&
+                    song.id !in retainedIds && !isSongBlocked(song) &&
                         (!player.queueSnapshots.value.recommendationsSongsOnly || (!song.isVideoSong && !song.isPodcast))
                 }
             },
@@ -1038,7 +1038,7 @@ internal class AndroidQueueCoordinator(
                 songs = page.songs,
                 queuedSongIds = retainedIds,
                 generatedQueueSourceTitle = generatedQueueSourceTitle,
-                isBlocked = { song -> isSongBlocked(song.id) },
+                isBlocked = ::isSongBlocked,
                 songsOnly = player.queueSnapshots.value.recommendationsSongsOnly,
             )
         val additions = if (limit != null && limit > 0) rawAdditions.take(limit) else rawAdditions
@@ -1081,6 +1081,42 @@ internal class AndroidQueueCoordinator(
         onSave()
 
         return additions.isNotEmpty()
+    }
+
+    fun observeSoundProof(onQueueCleared: () -> Unit) {
+        scope.launch {
+            combine(
+                SoundProof.artists,
+                player.songQueue,
+                AndroidListenTogetherManager.isGuestPlaybackLockedFlow,
+                AndroidDeviceConnect.manager.remote.state
+                    .map { it.sessionId != null }
+                    .distinctUntilChanged(),
+            ) { artists, songs, guest, remote ->
+                if (artists.isEmpty() || guest || remote) emptyList() else songs
+            }.collectLatest { songs ->
+                if (songs.isEmpty()) return@collectLatest
+                val artists = SoundProof.artists.value
+                val removed =
+                    withContext(Dispatchers.Default) {
+                        songs.indices.filterTo(mutableSetOf()) { SoundProof.matches(songs[it], artists) }
+                    }
+                if (removed.isEmpty() || songs !== player.songQueue.value || artists !== SoundProof.artists.value ||
+                    AndroidListenTogetherManager.isGuestPlaybackLocked || AndroidDeviceConnect.manager.remote.isActive
+                ) {
+                    return@collectLatest
+                }
+                val current = player.currentMediaItemIndex.value
+                // A refresh can flag a track that is already queued for a gapless handoff or crossfade.
+                if (current in removed || current + 1 in removed) {
+                    transitions.cancelAndroidCrossfade()
+                    transitions.cancelNextTrackPreload()
+                }
+                if (current in removed && (current + 1..songs.lastIndex).all { it in removed }) player.pause()
+                player.removeQueueItems(removed)
+                if (player.songQueue.value.isEmpty()) onQueueCleared() else onSave()
+            }
+        }
     }
 
     fun observeAutoLoadMore() {
@@ -1329,7 +1365,7 @@ internal class AndroidQueueCoordinator(
                 songs = page.songs,
                 queuedSongIds = retainedIds,
                 generatedQueueSourceTitle = QUEUE_SOURCE_RECOMMENDED,
-                isBlocked = { song -> isSongBlocked(song.id) },
+                isBlocked = ::isSongBlocked,
                 songsOnly = player.queueSnapshots.value.recommendationsSongsOnly,
             )
 
@@ -1502,7 +1538,7 @@ internal class AndroidQueueCoordinator(
         return false
     }
 
-    private fun isSongBlocked(id: String): Boolean = BlockedContent.isSongBlocked(id)
+    private fun isSongBlocked(song: SongItem): Boolean = BlockedContent.isSongBlocked(song.id) || SoundProof.matches(song)
 
     suspend fun <T> withQueueLoading(
         isPlaybackLoading: Boolean = false,
