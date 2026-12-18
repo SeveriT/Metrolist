@@ -499,7 +499,7 @@ internal class AndroidQueueCoordinator(
                     songs = page.songs,
                     queuedSongIds = known,
                     generatedQueueSourceTitle = QUEUE_SOURCE_SMART_SHUFFLE,
-                    isBlocked = { song -> isSongBlocked(song.id) },
+                    isBlocked = ::isSongBlocked,
                     songsOnly = player.queueSnapshots.value.recommendationsSongsOnly,
                 ).filterNot { it.id == seed }
                     .take(SMART_SHUFFLE_PER_SEED)
