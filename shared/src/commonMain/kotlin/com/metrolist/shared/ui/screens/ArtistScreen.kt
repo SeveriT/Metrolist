@@ -174,7 +174,6 @@ import com.metrolist.shared.ui.components.animatedCurrentSongArtworkShape
 import com.metrolist.shared.ui.components.carouselArtworkShape
 import com.metrolist.shared.ui.components.currentSongSemantics
 import com.metrolist.shared.ui.components.images.AsyncImage
-import com.metrolist.shared.ui.components.isHiddenByAiLabel
 import com.metrolist.shared.ui.components.loadingShimmer
 import com.metrolist.shared.ui.components.rememberCurrentSongArtworkRotation
 import com.metrolist.shared.ui.components.squareArtworkSlot
@@ -187,7 +186,6 @@ import com.metrolist.shared.ui.navigation.ContentMaxWidth
 import com.metrolist.shared.ui.navigation.navigationPageSource
 import com.metrolist.shared.ui.navigation.navigationPopupSource
 import com.metrolist.shared.ui.navigation.widthBreakpoint
-import com.metrolist.shared.ui.theme.uiEnhanced
 import com.metrolist.shared.ui.utils.DragScrollableColumn
 import com.metrolist.shared.ui.utils.carouselScroll
 import com.metrolist.shared.ui.utils.desktopArrowScroll
@@ -778,7 +776,7 @@ private fun ArtistLoadingSections(
                     color = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
                     Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        ArtistPlaceholderBlock(Modifier.size(imageSize), RoundedCornerShape(uiEnhanced(6.dp, 12.dp)))
+                        ArtistPlaceholderBlock(Modifier.size(imageSize), RoundedCornerShape(12.dp))
                         Column(Modifier.height(imageSize).weight(1f)) {
                             ArtistPlaceholderText(
                                 if (isSpacious) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
@@ -1057,8 +1055,8 @@ private fun ArtistHeader(
                             },
                             modifier =
                                 (if (showLogo) titleModifier else Modifier)
-                                    .width(if (useCompactControls) 260.dp else 380.dp)
-                                    .height(if (useCompactControls) 56.dp else 74.dp)
+                                    .width(if (useCompactControls) 280.dp else 440.dp)
+                                    .height(if (useCompactControls) 76.dp else 108.dp)
                                     .alpha(if (showLogo) 1f else 0f),
                         )
                     }
@@ -1592,7 +1590,7 @@ private fun ArtistSectionContent(
             ) {
                 AsyncImage(
                     release.thumbnail.orEmpty(),
-                    modifier = artworkSource.modifier(uiEnhanced(6.dp, 12.dp)).size(imageSize),
+                    modifier = artworkSource.modifier(12.dp).size(imageSize),
                     contentScale = ContentScale.Crop,
                 )
                 Column(Modifier.height(imageSize).weight(1f)) {
@@ -1881,7 +1879,7 @@ private fun ArtistWideSpotlightSection(
                     ) {
                         AsyncImage(
                             latestRelease.thumbnail.orEmpty(),
-                            modifier = artworkSource.modifier(uiEnhanced(8.dp, 12.dp)).size(imageSize),
+                            modifier = artworkSource.modifier(12.dp).size(imageSize),
                             contentScale = ContentScale.Crop,
                         )
                         Column(
@@ -2002,7 +2000,6 @@ private fun ArtistCompactSongColumn(
 ) {
     Column(modifier = modifier) {
         for ((index, song) in songs.withIndex()) {
-            if (song.isHiddenByAiLabel()) continue
             key(song.id, index) {
                 val isCurrent = song.id == currentSongId
                 val isSongPlaying = isPlaying && isCurrent
@@ -2179,7 +2176,6 @@ private fun ArtistSongListItem(
     onLikeClick: (() -> Unit)?,
     onMenuClick: () -> Unit,
 ) {
-    if (song.isHiddenByAiLabel()) return
     val colors = animateCurrentSongColors(isCurrent)
     val contentColor = colors.content
     val subtitleColor = colors.subtitle

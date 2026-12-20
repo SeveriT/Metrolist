@@ -25,7 +25,9 @@ If no tag is accepted, `hl` is blank and InnerTubeX v0.13.1 or later leaves it o
 
 When Hide AI-generated music is on, Metrolist checks visible songs in the background. Search and batch queue responses omit the label. An anonymous Android Music `next` request asks only for the current video ID and the disclosure links on player badges. Metrolist checks the ID and YouTube's audio disclosure link, which stays the same across languages.
 
-A tagged song can appear briefly before the check finishes. The app remembers tagged songs for the session and caches negative results for an hour. If a check fails, the song stays visible. The app retries once after a minute if the row is still on screen. The separate AiSList artist cache still works offline. Turning the switch off disables both filters.
+YouTube's badge reads "This audio was altered or fully generated using AI", and music partners use it for both fully and partly generated tracks, so the label is not proof that a song is fully generated. `BlockedContent.feedSnapshot()` hides labeled songs from feeds: Home and browse sections, Speed Dial, radio and autoplay additions, search suggestions, playlist suggestions and the queue's suggested tracks. `BlockedContent.snapshot()` leaves them in the user's playlists, liked songs, library, history, statistics, queue, album and artist pages (including their browse pages and "See all" lists) and search results, where song rows show an AI badge. A song the user picks to start a radio stays in that radio.
+
+A tagged song can appear briefly in a feed before the check finishes. The app remembers tagged songs for the session and caches negative results for an hour. If a check fails, the song stays visible. The app retries once after a minute if the row is still on screen. The separate AiSList artist cache still works offline and hides those artists everywhere. Turning the switch off disables both filters and the badge.
 
 ## Pagination
 
@@ -47,7 +49,9 @@ Greyed browse rows with a title and duration remain eligible for playback, inclu
 
 ## Search
 
-Content-region changes clear the previous visitor ID. Metrolist does not leave InnerTube's region-override flag set afterward, so authenticated search can send the replacement visitor with account cookies. Without that visitor, signed-in search often ranks covers and remixes above catalog originals. When search history recording signs the request in and the session still has no visitor, search fetches one before the query.
+All and Tracks use the public YouTube Music catalog with the selected content locale. Signed-in results can omit original recordings even with a fresh visitor ID. When a signed-in user records search history, Metrolist also submits the query to their account in parallel. It uses that response only if the catalog request fails. Pausing history skips the account request. History refresh and deletion wait for pending account requests even after search stops waiting for fallback results. If the HTTP request times out, only YouTube Music knows whether it recorded the query.
+
+Tracks pages reuse the catalog visitor and continuation token without changing the account session. Loading another page does not submit the query again. Other filters still use the account when history is on. After a content-region change clears the visitor ID, those filters fetch a replacement before searching.
 
 Home and submitted searches distinguish HTTP failures from transport failures. InnerTube HTTP errors show the response status without connection advice; I/O failures and request timeouts keep connection advice. Other failures use a generic retry message. Home and Search retain an error category and format its text when displayed, so changing app language does not require another request. Search keeps local fallback results alongside the online error. HTTP 400 alone does not establish that the selected content country is unsupported, so these messages do not diagnose a region or change content settings.
 
@@ -126,6 +130,8 @@ Providers advertise capabilities. Do not substitute a generic sidecar token for 
 A CDN 403 for an explicitly untokenized `_nopo` profile excludes that profile without discarding unrelated cached attestation. Tokenized or unidentified profiles invalidate attestation. Retain provider cooldowns, bounded mint deadlines and account/visitor validation.
 
 After a web-token rejection, audio requests try tokenless VISIONOS first. A failed probe continues through the normal clients. Video and YouTube canvas requests keep their video requirement and skip this audio-only preference.
+
+If the preferred clients fail to load the watch configuration before any player request, automatic playback still tries the deferred visionOS clients. They can request a stream without the watch configuration. Transport errors and rate limits still stop extraction.
 
 Android and desktop playback allow InnerTubeX's progressive transport, which iOS, downloads and canvas requests do not. `IOS_PRODUCER` needs no PO token, but YouTube only returns muxed 360p itag 18 for it, so selection tries it after every other healthy client. `PlaybackResource.isMuxedProgressive` keeps those files out of the persistent song caches, so a later play resolves a full-quality stream again.
 

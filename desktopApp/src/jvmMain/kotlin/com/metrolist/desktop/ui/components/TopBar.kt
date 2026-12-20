@@ -51,6 +51,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.selectAll
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.material3.ButtonDefaults
@@ -194,7 +195,6 @@ import com.metrolist.shared.ui.components.playbackMarquee
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.navigation.AdaptiveWidthBreakpoint
 import com.metrolist.shared.ui.navigation.navigationPopupSource
-import com.metrolist.shared.ui.theme.uiEnhanced
 import com.metrolist.shared.ui.utils.DragScrollableColumn
 import com.metrolist.shared.ui.utils.verticalScrollWithDrag
 import com.metrolist.shared.utils.OsUtil
@@ -552,7 +552,7 @@ fun DesktopWindowScope.TopBarWithPlayer(
                                                         .songThumbSize(
                                                             currentTrack,
                                                             32.dp,
-                                                        ).clip(RoundedCornerShape(uiEnhanced(4.dp, 8.dp)))
+                                                        ).clip(RoundedCornerShape(8.dp))
                                                         .clickable(role = Role.Button, onClick = PlayerState::enterExpanded)
                                                         .semantics { contentDescription = expandLabel },
                                             ) {
@@ -978,14 +978,15 @@ fun M3ExpressiveSearchBar(
         onDispose { UiState.isInlineSearchAvailable = false }
     }
 
-    LaunchedEffect(UiState.focusInlineSearchTrigger) {
-        if (UiState.focusInlineSearchTrigger > 0) {
-            if (isSearchFocused) {
-                isSearchFocused = false
-                requestBackgroundFocus()
-            } else {
-                focusRequester.requestFocus()
-            }
+    val searchTrigger = UiState.focusInlineSearchTrigger
+    val initialSearchTrigger = remember { searchTrigger }
+    LaunchedEffect(searchTrigger) {
+        if (searchTrigger == initialSearchTrigger) return@LaunchedEffect
+        if (isSearchFocused && textFieldState.text.isEmpty()) {
+            isSearchFocused = false
+            requestBackgroundFocus()
+        } else if (isSearchFocused || focusRequester.requestFocus()) {
+            textFieldState.edit { selectAll() }
         }
     }
 

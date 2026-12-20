@@ -78,6 +78,7 @@ import com.metrolist.shared.model.PlaylistItem
 import com.metrolist.shared.model.PodcastItem
 import com.metrolist.shared.model.PodcastPage
 import com.metrolist.shared.model.RadioQueuePage
+import com.metrolist.shared.model.SearchContinuation
 import com.metrolist.shared.model.SearchFilter
 import com.metrolist.shared.model.SearchResultPage
 import com.metrolist.shared.model.SearchSuggestions
@@ -590,14 +591,17 @@ class YouTubeRepository(
         params: String? = null,
         title: String? = null,
         loadAllPages: Boolean = true,
-    ): BrowsePageData = browseOperations.getBrowsePageData(browseId, params, title, loadAllPages)
+        hideAiLabeled: Boolean = true,
+    ): BrowsePageData = browseOperations.getBrowsePageData(browseId, params, title, loadAllPages, hideAiLabeled)
 
     suspend fun getHomeSectionsContinuation(
         token: String,
         isPersonal: Boolean = false,
         loadAllPages: Boolean = true,
         visitorData: String? = null,
-    ): Pair<List<HomeSection>, String?> = browseOperations.getHomeSectionsContinuation(token, isPersonal, loadAllPages, visitorData)
+        hideAiLabeled: Boolean = true,
+    ): Pair<List<HomeSection>, String?> =
+        browseOperations.getHomeSectionsContinuation(token, isPersonal, loadAllPages, visitorData, hideAiLabeled)
 
     suspend fun getBrowseShelfContinuation(
         token: String,
@@ -1078,7 +1082,7 @@ class YouTubeRepository(
             val songs = (shelf["contents"] ?: shelf["items"]).asArray().orEmpty().mapNotNull { parseItem(it.asObject()) as? SongItem }
             val reloadToken = shelf.playlistSuggestionReloadToken()
             requireCurrentSession(session)
-            PlaylistSuggestions(BlockedContent.filterSongs(songs), reloadToken, session, browseId)
+            PlaylistSuggestions(BlockedContent.filterSongs(songs, BlockedContent.feedSnapshot()), reloadToken, session, browseId)
         } catch (error: CancellationException) {
             if (!canRetrySessionRead(session)) throw error
             getPlaylistSuggestions(playlistId, previous)
@@ -1908,6 +1912,7 @@ class YouTubeRepository(
         session: InnerTube.SessionSnapshot,
         block: suspend (YouTubeSearchOperations) -> T,
     ): T {
+        searchOperations.awaitPendingHistoryWrites()
         requireCurrentSession(session)
         val requestTube = innerTube.createIsolatedSession(true)
         requestTube.replaceSession(
@@ -1933,7 +1938,7 @@ class YouTubeRepository(
     suspend fun searchFiltered(
         query: String,
         filter: SearchFilter,
-        continuation: String? = null,
+        continuation: SearchContinuation? = null,
         recordSearchHistory: Boolean = false,
         allowOfflineFallback: Boolean = true,
         applyContentFilters: Boolean = true,
@@ -2917,7 +2922,7 @@ class YouTubeRepository(
                 firstPage
             }
         requireCurrentSession(session)
-        return page.copy(songs = BlockedContent.filterSongs(page.songs))
+        return page.withoutHiddenFeedSongs(seedId = videoId)
     }
 
     suspend fun startRadioQueue(
@@ -2926,12 +2931,19 @@ class YouTubeRepository(
         params: String? = null,
     ): RadioQueuePage {
         val page = parseRadioQueueResponse(nextResponse(videoId, playlistId, params))
-        return page.copy(songs = BlockedContent.filterSongs(page.songs))
+        return page.withoutHiddenFeedSongs(seedId = videoId)
     }
 
     suspend fun continueRadioQueue(continuation: String): RadioQueuePage {
         val page = parseRadioQueueResponse(nextResponse(continuation = continuation))
-        return page.copy(songs = BlockedContent.filterSongs(page.songs))
+        return page.withoutHiddenFeedSongs(seedId = null)
+    }
+
+    // Radio is a feed, but the song the user picked to start it stays.
+    private fun RadioQueuePage.withoutHiddenFeedSongs(seedId: String?): RadioQueuePage {
+        val feed = BlockedContent.feedSnapshot()
+        val seed = BlockedContent.snapshot()
+        return copy(songs = songs.filterNot { (if (it.id == seedId) seed else feed).isBlocked(it) })
     }
 
     suspend fun getMusicVideoCounterpart(
@@ -2967,7 +2979,7 @@ class YouTubeRepository(
                     params = endpoint["params"]?.jsonPrimitive?.contentOrNull,
                 )
             requireCurrentSession(session)
-            BlockedContent.filterSongs(parseRadioResponse(response))
+            BlockedContent.filterSongs(parseRadioResponse(response), BlockedContent.feedSnapshot())
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
