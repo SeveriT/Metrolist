@@ -2,6 +2,8 @@ import groovy.json.JsonOutput
 import org.gradle.api.tasks.bundling.Zip
 import java.io.File
 import java.nio.file.Files
+import java.time.LocalDate
+import java.time.ZoneOffset
 
 val appVersion = providers.gradleProperty("appVersion").get()
 
@@ -46,7 +48,8 @@ tasks.register("createAppImageLocal") {
             .forEach { source -> File(appDir, source.relativeTo(packageAppDir).path).setExecutable(true, false) }
 
         // Compose desktop files can omit the AudioVideo category.
-        val desktopFile = file("${appDir.absolutePath}/Metrolist.desktop")
+        // AppStream validation requires the desktop file and metainfo to be named after the component ID.
+        val desktopFile = file("${appDir.absolutePath}/usr/share/applications/com.metrolist.desktop.desktop")
         desktopFile.parentFile.mkdirs()
         desktopFile.writeText(
             """
@@ -61,6 +64,19 @@ Categories=AudioVideo;Player;
 Terminal=false
 MimeType=x-scheme-handler/metrolist;x-scheme-handler/metrolist-auth;
             """.trimIndent(),
+        )
+        Files.createSymbolicLink(
+            file("${appDir.absolutePath}/com.metrolist.desktop.desktop").toPath(),
+            File("usr/share/applications/com.metrolist.desktop.desktop").toPath(),
+        )
+        val metainfoFile = file("${appDir.absolutePath}/usr/share/metainfo/com.metrolist.desktop.metainfo.xml")
+        metainfoFile.parentFile.mkdirs()
+        metainfoFile.writeText(
+            rootProject
+                .file("flatpak/com.metrolist.desktop.metainfo.xml")
+                .readText()
+                .replace("@VERSION@", appVersion)
+                .replace("@DATE@", LocalDate.now(ZoneOffset.UTC).toString()),
         )
 
         val appRunFile = file("${appDir.absolutePath}/AppRun")
@@ -93,6 +109,8 @@ MimeType=x-scheme-handler/metrolist;x-scheme-handler/metrolist-auth;
                 listOf(
                     appImageTool.absolutePath,
                     "--appimage-extract-and-run",
+                    // appimagetool derives the metainfo name by rewriting ".desktop" inside the ID, so its lookup never matches.
+                    "--no-appstream",
                     "--comp",
                     "zstd",
                     "--mksquashfs-opt",
@@ -214,8 +232,17 @@ fi
 # Prevent AWT from reparenting (needed for some tiling WMs)
 export _JAVA_AWT_WM_NONREPARENTING="${_JAVA_AWT_WM_NONREPARENTING:-1}"
 
+# Under X11, GTK serves tray/theme helpers and software WebViews; skip GTK GLX/LLVM initialization.
+if [ "${GDK_BACKEND:-}" = "x11" ] && {
+    [ "$has_wayland" = "0" ] ||
+        [ "${METROLIST_USE_WAYLAND:-}" = "0" ] ||
+        [ "${METROLIST_USE_WAKEFIELD:-}" = "0" ]
+}; then
+    export GDK_GL="${GDK_GL:-disable}"
+fi
+
 # Limit glibc malloc arenas to reduce memory fragmentation
-export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-4}"
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
 # Return large freed native buffers to the OS rather than retaining them in malloc arenas.
 export MALLOC_MMAP_THRESHOLD_="${MALLOC_MMAP_THRESHOLD_:-131072}"
 
@@ -324,6 +351,7 @@ if [ "$has_wayland" = "1" ] && [ "${METROLIST_USE_WAYLAND:-}" != "0" ] &&
         printf '%s\n' 'Metrolist Wayland failed, retrying with XWayland' >&2
         export METROLIST_WAYLAND_FALLBACK="${METROLIST_USE_WAYLAND-}"
         export METROLIST_USE_WAYLAND=0 GDK_BACKEND=x11
+        export GDK_GL="${GDK_GL:-disable}"
         unset METROLIST_WAYLAND_SUPERVISOR_PID METROLIST_WAYLAND_ATTEMPT_FILE
         rm -f -- "$attempt_file"
         trap - EXIT TERM INT HUP

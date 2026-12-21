@@ -1145,8 +1145,11 @@ class PlayerViewModel(
         playerConnection.skipToPreviousTrack()
     }
 
-    fun playQueueEntry(entryKey: Long) {
-        playerConnection.skipToQueueEntry(entryKey)
+    fun playQueueEntry(
+        entryKey: Long,
+        backward: Boolean = false,
+    ) {
+        playerConnection.skipToQueueEntry(entryKey, backward)
     }
 
     fun seekTo(
@@ -1401,13 +1404,15 @@ class PlayerViewModel(
     suspend fun prefetchLyrics(song: QueueItemUiModel) {
         try {
             lyricsFetchJob?.join()
-            lyricsRepository.getLyrics(
-                videoId = song.id,
-                title = song.title,
-                artist = song.artists,
-                duration = song.duration,
-                preferVideoProviders = isLiveLyricsVideo(song.musicVideoType, song.title),
-            )
+            withContext(Dispatchers.Default) {
+                lyricsRepository.getLyrics(
+                    videoId = song.id,
+                    title = song.title,
+                    artist = song.artists,
+                    duration = song.duration,
+                    preferVideoProviders = isLiveLyricsVideo(song.musicVideoType, song.title),
+                )
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
@@ -1743,14 +1748,16 @@ class PlayerViewModel(
                     if (isUserSelected) {
                         null
                     } else {
-                        lyricsRepository.getVideoSpecificLyrics(
-                            videoId = videoId,
-                            title = currentSong.title,
-                            artist = currentSong.artists.joinToString { it.name },
-                            duration = currentSong.duration,
-                            album = currentSong.album,
-                            skipCache = skipCache,
-                        )
+                        withContext(Dispatchers.Default) {
+                            lyricsRepository.getVideoSpecificLyrics(
+                                videoId = videoId,
+                                title = currentSong.title,
+                                artist = currentSong.artists.joinToString { it.name },
+                                duration = currentSong.duration,
+                                album = currentSong.album,
+                                skipCache = skipCache,
+                            )
+                        }
                     }
                 val videoLyricsDoc =
                     videoLyrics?.let { result ->

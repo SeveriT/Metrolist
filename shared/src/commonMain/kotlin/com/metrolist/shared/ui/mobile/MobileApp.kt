@@ -2297,8 +2297,8 @@ fun MobileApp(
                             PlayerScreen(
                                 viewModel = playerViewModel,
                                 bottomSheetState = sheetState,
-                                supportsLandscapeLyricsExpansion = true,
                                 useTwoPanesOnLargePortrait = true,
+                                showTopCollapseButton = false,
                                 onClose = { setPlayerVisible(false) },
                                 onOpenLyricsSettings = {
                                     lyricsSettingsOpenId += 1
