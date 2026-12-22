@@ -666,12 +666,6 @@ tasks.matching { it.name == "generateResourceAccessorsForCommonMain" }.configure
                 if ("import org.jetbrains.compose.resources.PluralStringResource" !in firstText) {
                     appendLine("import org.jetbrains.compose.resources.PluralStringResource")
                 }
-                // Fork: the catalog list lands in the first file, which may not use every qualifier
-                // type itself (the fork keeps only a few locales, e.g. no plurals in values-en-rCA).
-                for (qualifier in listOf("LanguageQualifier", "RegionQualifier")) {
-                    val import = "import org.jetbrains.compose.resources.$qualifier"
-                    if (catalogs.keys.any { "$qualifier(" in it } && import !in firstText) appendLine(import)
-                }
             }.trimEnd()
         val code =
             firstText.replace(
