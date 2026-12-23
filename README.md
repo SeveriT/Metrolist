@@ -19,7 +19,7 @@ A personal fork of [Metrolist](https://github.com/MetrolistGroup/Metrolist), the
 - **Navbar stays visible** on albums, artists, playlists and History
 - **Rounded page corners** under the top bar
 - **Queue:** tap jumps to a song, long press selects
-- **Pinned playlists:** pin playlists to the top of Library and long-press to drag them into order
+- **Pinned playlists and albums:** pin them to the top of Library, long-press to reorder
 - **Spotify-style explicit badge**
 - **New releases for you:** weekly playlist from your top artists, every Friday (Settings → Auto playlists)
 - **Top 100:** each play counts up to 5 minutes, so long album videos don't top the list

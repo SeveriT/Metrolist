@@ -288,6 +288,21 @@ fun LibraryScreen(
     var isSearchOpen by remember { mutableStateOf(false) }
     val hiddenItemVersion by HiddenLibraryItems.version.collectAsStateWithLifecycle()
     var menuItem by remember { mutableStateOf<Pair<HiddenLibraryItem, YTItem?>?>(null) }
+
+    // Fork: pin to the top of Library (LibraryPins), for playlists and albums.
+    @Composable
+    fun libraryPinAction(item: YTItem): PlayerMenuAction =
+        if (LibraryPins.isPinned(item)) {
+            PlayerMenuAction(MetrolistIcons.Outlined.KeepOff, stringResource(Res.string.unpin_from_library)) {
+                LibraryPins.toggle(item)
+                menuItem = null
+            }
+        } else {
+            PlayerMenuAction(MetrolistIcons.Filled.PushPin, stringResource(Res.string.pin_to_library)) {
+                LibraryPins.toggle(item)
+                menuItem = null
+            }
+        }
     var showCreateDialog by remember { mutableStateOf(false) }
     val createName = remember { TextFieldState() }
     var remoteCreationAvailable by remember { mutableStateOf(false) }
@@ -704,6 +719,7 @@ fun LibraryScreen(
                     onGoToArtist = onNavigateToArtist,
                     onHideFromLibrary = hideFromLibrary,
                     onExport = { exportItem = item },
+                    additionalActions = listOf(libraryPinAction(item)),
                 )
             }
 
@@ -762,21 +778,7 @@ fun LibraryScreen(
                     onHideFromLibrary = hideFromLibrary.takeUnless { isHistoryPlaylist },
                     onExport = { exportItem = item },
                     loadSongs = { loadSongs(item) },
-                    additionalActions =
-                        listOf(
-                            // Fork: pin to the top of Library (LibraryPins).
-                            if (LibraryPins.isPinned(item)) {
-                                PlayerMenuAction(MetrolistIcons.Outlined.KeepOff, stringResource(Res.string.unpin_from_library)) {
-                                    LibraryPins.toggle(item)
-                                    menuItem = null
-                                }
-                            } else {
-                                PlayerMenuAction(MetrolistIcons.Filled.PushPin, stringResource(Res.string.pin_to_library)) {
-                                    LibraryPins.toggle(item)
-                                    menuItem = null
-                                }
-                            },
-                        ),
+                    additionalActions = listOf(libraryPinAction(item)),
                 )
             }
 

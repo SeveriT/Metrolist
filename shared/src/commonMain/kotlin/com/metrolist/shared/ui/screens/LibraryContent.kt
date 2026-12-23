@@ -489,10 +489,10 @@ fun LibraryContent(
             ContainedLoadingIndicator(Modifier.align(Alignment.Center))
             return@Box
         }
-        // Fork: pinned playlists (LibraryPins) come first; the order is kept here while dragging and saved when it ends.
+        // Fork: pinned playlists and albums (LibraryPins) come first; the order is kept here while dragging and saved when it ends.
         val storedPins = Settings.shared.pinnedLibraryPlaylists
         var pinOrder by remember(storedPins) { mutableStateOf(LibraryPins.parse(storedPins)) }
-        val pinsApply = searchQuery.isBlank() && (effectiveFilter == null || effectiveFilter == LibraryFilter.PLAYLISTS)
+        val pinsApply = searchQuery.isBlank() && (effectiveFilter == null || effectiveFilter == LibraryFilter.PLAYLISTS || effectiveFilter == LibraryFilter.ALBUMS)
         val pinMoved = remember { mutableStateOf(false) }
         val searchedItems =
             remember(prepared, reorderEnabled, reorderOrder, pinOrder, pinsApply) {
@@ -500,7 +500,7 @@ fun LibraryContent(
                     .let { if (pinsApply) it.withPinnedPlaylistsFirst(pinOrder) else it }
             }
 
-        fun isPinnedHere(item: YTItem): Boolean = pinsApply && item is PlaylistItem && item.id in pinOrder
+        fun isPinnedHere(item: YTItem): Boolean = pinsApply && LibraryPins.isPinnable(item) && item.id in pinOrder
 
         val haptics = rememberMetrolistHaptics()
 
@@ -570,7 +570,7 @@ fun LibraryContent(
                             val toItem = searchedItems.firstOrNull { it.libraryReorderKey == to.key }
                             if (fromItem != null && toItem != null) {
                                 if (isPinnedHere(fromItem)) {
-                                    // Fork: a pinned playlist only moves among the other pinned ones.
+                                    // Fork: a pinned item only moves among the other pinned ones.
                                     if (isPinnedHere(toItem)) {
                                         pinOrder = pinOrder.movePinned(fromItem.id, toItem.id)
                                         pinMoved.value = true
@@ -732,7 +732,7 @@ fun LibraryContent(
                                         ?.let { { moveItem(item, it) } }
                                 val pinned = isPinnedHere(item)
                                 ReorderableItem(reorderState, key = item.libraryReorderKey, enabled = reorderEnabled || pinned) {
-                                    // Fork: long press drags a pinned playlist; releasing without moving opens its menu.
+                                    // Fork: long press drags a pinned item; releasing without moving opens its menu.
                                     val pinDrag: ((() -> Unit) -> Modifier)? =
                                         if (pinned) {
                                             { onLongPressWithoutMove ->
