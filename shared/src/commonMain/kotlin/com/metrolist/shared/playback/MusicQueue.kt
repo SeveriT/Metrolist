@@ -443,7 +443,10 @@ class MusicQueue {
         val mixed = displayedEntries.take(current + 1).toMutableList()
         val added = mutableListOf<Entry>()
         val followers = mutableMapOf<Entry, MutableList<Entry>>()
-        var ownSinceLast = 0
+        // The song playing now counts too, so the first recommendation comes after [every] own songs like the rest.
+        val currentSource = displayedEntries.getOrNull(current)?.song?.queueSourceTitle
+        var ownSinceLast =
+            if (currentSource != null && !currentSource.isRecommendationGeneratedQueueSource() && !currentSource.isSmartShuffleQueueSource()) 1 else 0
         for (entry in displayedEntries.drop(current + 1)) {
             mixed.add(entry)
             val source = entry.song.queueSourceTitle
