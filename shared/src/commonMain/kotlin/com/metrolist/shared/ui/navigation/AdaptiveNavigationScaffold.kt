@@ -462,7 +462,7 @@ private fun <T> DesktopWideNavigationRail(
     ) {
         Box(
             modifier = Modifier.fillMaxSize().windowInsetsPadding(WideNavigationRailDefaults.windowInsets),
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.TopCenter,
         ) {
             if (showEditor) {
                 Column(Modifier.fillMaxSize()) {

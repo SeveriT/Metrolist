@@ -1080,6 +1080,7 @@
     <string name="app_icon_gradient_light">Gradient Light</string>
     <string name="app_icon_train_black">Train Black</string>
     <string name="app_icon_train_white">Train White</string>
+    <string name="app_icon_christmas">Christmas</string>
     <!-- Translators: Name of an alternate app icon in the icon picker. -->
     <string name="app_icon_palestine">Palestine</string>
     <string name="app_icon_palestine_keffiyeh_soft">Keffiyeh Soft</string>
@@ -1934,6 +1935,7 @@
     <string name="updates_last_check">Last successful update check</string>
     <!-- Translators: Heading for pending in the update settings. -->
     <string name="updates_pending_title">Pending update</string>
+    <string name="updates_downloading_title">Downloading the update</string>
     <string name="updates_installing_title">Installing the update</string>
     <string name="updates_installing_description">Downloading and installing the update</string>
     <string name="updates_installing_prompt_description">Confirm the system update prompt if shown. Metrolist will close briefly while Android applies the update.</string>
@@ -2043,6 +2045,7 @@
     <string name="device_connect_pair_code_accessibility">Pairing code: %1$s</string>
     <string name="device_connect_waiting_peer">Waiting for the other device…</string>
     <string name="device_connect_forget">Forget</string>
+    <string name="device_connect_forget_failed">Could not save that the device was forgotten. Reopen Metrolist and check that it is no longer paired.</string>
     <string name="device_connect_forget_message">This device must be paired again before it can reconnect.</string>
     <string name="device_connect_offline">Offline</string>
     <string name="device_connect_device_type_android_phone">Android phone</string>
@@ -2061,11 +2064,11 @@
 
     <!-- Crash report -->
     <!-- Translators: Message explaining upload disclosure in the crash reporting. -->
-    <string name="crash_upload_disclosure" translatable="false">Crash logs can contain sensitive device and account details. Review the log before uploading it to the public paste service.</string>
+    <string name="crash_upload_disclosure" translatable="false">Creates a public link. Read the log first, it can contain device and account details.</string>
     <!-- Translators: Progress or status message for uploading in the crash reporting. -->
-    <string name="crash_uploading" translatable="false">Uploading crash log…</string>
+    <string name="crash_uploading" translatable="false">Uploading log…</string>
     <!-- Translators: Error message about upload in the crash reporting. -->
-    <string name="crash_upload_failed" translatable="false">Could not upload the crash log. You can still share it manually.</string>
+    <string name="crash_upload_failed" translatable="false">Could not upload the log</string>
     <!-- Translators: Label for paste ID in the crash reporting. %1$s is the uploaded paste identifier. -->
     <string name="crash_paste_id" translatable="false">Paste ID: %1$s</string>
 
@@ -2719,10 +2722,6 @@
     <string name="remove_selected_count">Remove (%1$d)</string>
     <!-- Translators: Imperative action label for rename in the multiple app screens. -->
     <string name="rename">Rename</string>
-    <!-- Translators: Imperative action label for rename playlist in the Library. -->
-    <string name="rename_playlist">Rename playlist</string>
-    <!-- Translators: Supporting text beneath the rename playlist option in the media item menus. -->
-    <string name="rename_playlist_description">Change playlist name</string>
     <!-- Translators: Imperative action label for replace in the Listen Together. -->
     <string name="replace">Replace</string>
     <!-- Translators: Label for required in the multiple app screens. -->
@@ -3328,6 +3327,10 @@
     <string name="cast_playback_failed">The casting device could not complete that playback action.</string>
     <string name="cast_stream_port_unavailable">Could not open a local streaming port for casting. Check that this network is available.</string>
     <string name="cast_stream_unreachable">The speaker has not requested the audio stream. Check that your firewall allows incoming streaming connections from the speaker and that both devices are on the same network.</string>
+    <!-- Translators: Error when a Sonos speaker refuses control. The path names menus in the Sonos app. -->
+    <string name="cast_sonos_upnp_disabled">Sonos is blocking Metrolist. In the Sonos app, open Account &gt; Privacy &amp; Security &gt; Connection Security and turn on UPnP.</string>
+    <!-- Translators: Shown when another app or a TV starts playing on the speaker Metrolist was casting to. -->
+    <string name="cast_receiver_taken_over">Casting ended because something else started playing on this speaker.</string>
     <!-- Translators: Label for FCast in the Cast device dialog. -->
     <string name="fcast" translatable="false">FCast</string>
     <!-- Translators: Label for google cast in the Cast device dialog. -->
@@ -3554,11 +3557,11 @@
 
     <!-- Crash Handler -->
     <!-- Translators: Heading for crash in the crash reporting. -->
-    <string name="crash_title" translatable="false">App crashed</string>
+    <string name="crash_title" translatable="false">Metrolist crashed</string>
     <!-- Translators: Supporting text beneath the crash option in the crash reporting. -->
-    <string name="crash_description" translatable="false">An unexpected error occurred. Share the crash report to help us fix it.</string>
+    <string name="crash_description" translatable="false">Restart to keep listening. To help us fix this, share the log or its link, not a screenshot.</string>
     <!-- Translators: Imperative action label for share logs in the crash reporting. -->
-    <string name="crash_share_logs" translatable="false">Share logs</string>
+    <string name="crash_share_logs" translatable="false">Share log</string>
     <!-- Translators: Heading for share in the crash reporting. -->
     <string name="crash_share_title" translatable="false">Share crash report</string>
     <!-- Translators: Label for report subject in the crash reporting. -->
@@ -4457,8 +4460,6 @@
     <string name="shortcut_developer_log">Developer log viewer</string>
     <!-- Translators: Imperative action label for dismiss dialogs in the desktop keyboard shortcuts. -->
     <string name="shortcut_dismiss_dialogs">Dismiss / close dialogs or fullscreen</string>
-    <!-- Translators: Label for reload app in the desktop keyboard shortcuts. -->
-    <string name="shortcut_reload_app">Reload application</string>
 
     <!-- Desktop player & lyrics menu -->
     <!-- Translators: Imperative action label for add romanization below lyrics in the player menu. -->
@@ -4698,12 +4699,8 @@
     <!-- Translators: Supporting label for auto playlist uploaded subtitle; retained for translation compatibility but not currently referenced by app code. -->
     <!-- Translators: Heading for create playlist dialog in the Library. -->
     <string name="create_playlist_dialog_title">Create playlist</string>
-    <!-- Translators: Heading for rename playlist dialog in the Library and playlist screen. -->
-    <string name="rename_playlist_dialog_title">Rename playlist</string>
     <!-- Translators: Imperative action label for playlist create in the Library. -->
     <string name="playlist_create_action">Create</string>
-    <!-- Translators: Imperative action label for playlist rename in the Library and playlist screen. -->
-    <string name="playlist_rename_action">Rename</string>
 
     <!-- Desktop: local playlist screens -->
     <!-- Translators: Heading for liked songs in the playlist screen. -->
@@ -5084,10 +5081,16 @@
     <!-- Translators: Progress or status message for matching tracks in the playlist import. %1$d is the current track number; %2$d is the total track count; %3$s is the track title. -->
     <!-- Translators: Progress or status message for matching tracks short in the playlist import. %1$d is the current track number; %2$d is the total track count. -->
     <string name="import_status_matching_tracks_short">Matching %1$d of %2$d…</string>
+    <string name="import_status_search_paused">YouTube Music is limiting searches. Checked %1$d of %2$d, waiting to continue…</string>
     <!-- Translators: Progress or status message for saving tracks in the playlist import. %1$d is the saved track count; %2$d is the total track count. -->
     <string name="import_status_saving_tracks">Saving to library: %1$d / %2$d…</string>
     <!-- Translators: Confirmation message about completed in the playlist import. -->
     <string name="import_status_completed">Import completed</string>
+    <!-- Translators: Number of songs that could not be loaded or matched in a batch of playlists. -->
+    <plurals name="import_unresolved_songs">
+        <item quantity="one">%1$d song could not be loaded or matched.</item>
+        <item quantity="other">%1$d songs could not be loaded or matched.</item>
+    </plurals>
     <!-- Translators: Error message about status in the playlist import. -->
     <string name="import_status_failed">Import failed</string>
     <!-- Translators: Label for notification channel name in the playlist import. -->
@@ -5101,7 +5104,7 @@
     <!-- Translators: Confirmation message about notification in the playlist import. %1$d is the imported song count; %2$s is the playlist name. -->
     <string name="import_notification_success">Imported %1$d songs into \u0022%2$s\u0022</string>
     <!-- Translators: Label for notification partial in the playlist import. %1$d is the imported song count; %2$s is the playlist name; %3$d is the unmatched song count. -->
-    <string name="import_notification_partial">Imported %1$d songs into \u0022%2$s\u0022 (%3$d could not be found)</string>
+    <string name="import_notification_partial">Imported %1$d songs into \u0022%2$s\u0022 (%3$d could not be loaded or matched)</string>
     <!-- Translators: Error message about notification in the playlist import. %1$s is the playlist name; %2$s is the failure reason. -->
     <string name="import_notification_failed">Failed to import \u0022%1$s\u0022: %2$s</string>
     <!-- Translators: Error message about unsupported link in the playlist import. -->
@@ -5270,7 +5273,7 @@
     <string name="csv_column_label">Column %1$d</string>
     <string name="csv_named_column">Column %1$d: %2$s</string>
     <string name="csv_url_column">YouTube URL or ID</string>
-    <string name="csv_mapping_hint">Choose a title or YouTube URL column. Artist and album are optional. Use a different column for each field.</string>
+    <string name="csv_mapping_hint">Choose a title or YouTube URL column. Without an artist, only unique title matches are imported. Use a different column for each field.</string>
     <string name="display_settings">Display</string>
     <string name="display_density">Display density</string>
     <!-- Translators: Settings option for requesting an Android app-window display refresh rate. The operating system may apply a different rate. -->
@@ -5571,6 +5574,9 @@
     <string name="learn_more">Learn more</string>
     <string name="shortcut_toggle_expanded">Toggle expanded player</string>
     <string name="desktop_display_unavailable">Metrolist could not connect to this session’s X display. Launch it from your desktop session with DISPLAY set.</string>
+    <string name="desktop_wayland_unavailable">Metrolist could not open its window on Wayland, and X11 is not available as a fallback. Update your graphics drivers, or sign in to an X11 session.</string>
+    <!-- Translators: %1$s is a terminal command. -->
+    <string name="desktop_wayland_unavailable_flatpak">Metrolist could not open its window on Wayland, and this Flatpak cannot use X11 as a fallback. To allow X11, run this command in a terminal and start Metrolist again:\n\n%1$s</string>
     <string name="webkit_install_hint">Embedded sign-in requires WebKitGTK 4.1 (%1$s). Install it using your system package manager.</string>
     <string name="webkit_install_command">Install it with:\n%1$s</string>
     <string name="webkit_appimage_hint">AppImage builds also use the system WebKitGTK libraries for sign-in.</string>
@@ -5596,9 +5602,12 @@
     </plurals>
     <string name="queue_youtube_history_paused_desc">Resume listen history to queue plays while offline</string>
     <string name="search_online_failed">Could not search online. Check your connection and try again.</string>
+    <!-- Translators: Shown when a Spotify or Apple Music link pasted into search cannot be read. -->
+    <string name="music_link_failed">Could not open this Spotify or Apple Music link. Check the link and your connection, then try again.</string>
     <string name="youtube_request_failed">Could not load content from YouTube Music. Try again.</string>
     <string name="youtube_request_failed_http">YouTube Music could not complete the request (HTTP %1$d). Try again later.</string>
     <string name="search_load_more_failed">Could not load more results.</string>
+    <string name="discord_error_activity_rejected">Discord could not read this activity. Change your Rich Presence settings, then refresh.</string>
     <string name="discord_error_gateway_configuration">Discord rejected the connection configuration. Update Metrolist before trying again.</string>
     <string name="discord_preview_buttons_adjusted">Discord shortens long button labels and omits buttons whose links are too long. This preview shows the buttons that will be sent.</string>
     <string name="discord_presence_status_warning">When enabled, rich presence sends Online status to Discord. It may override Invisible or Do Not Disturb, including when playback stops.</string>
@@ -5618,6 +5627,13 @@
     <string name="listen_together_suggestion_waiting">Waiting for the host to review your suggestion</string>
     <string name="playlist_update_partially_failed">Playlist renamed, but the description could not be saved. Try editing the description again.</string>
     <string name="import_error_resolution_failed">Could not search for songs. Check your connection and try the import again.</string>
+    <string name="import_error_search_limited">YouTube Music is temporarily limiting searches from your network. Wait a while, then try the import again.</string>
+    <string name="import_api_partial">Import incomplete. Use add_to_playlist with the returned playlist ID and retry_tracks to finish.</string>
+    <string name="import_api_lookup_failed">No songs were added. Retry failed_tracks when YouTube Music is available.</string>
+    <string name="import_api_no_matches">None of the tracks matched a song on YouTube Music.</string>
+    <string name="import_api_missing_track">Each track needs a title or a valid video ID.</string>
+    <string name="import_api_invalid_search">Expected a search_allowed boolean.</string>
+    <string name="import_api_invalid_duration">Expected whole seconds or -1 for an unknown duration.</string>
     <string name="import_error_incomplete_source">Could not load the complete playlist. Please try again.</string>
     <string name="ios_screen_privacy">Hide screen previews and recordings</string>
     <string name="ios_screen_privacy_description">Hide app content in the app switcher and during screen recording or mirroring. iOS still allows screenshots.</string>
@@ -5649,10 +5665,10 @@
     <string name="mark_as_unplayed">Mark as unplayed</string>
     <string name="lastfm_service_error">Last.fm sign-in is unavailable. Please try again later.</string>
     <string name="crash_logs" translatable="false">Crash logs</string>
-    <string name="crash_restart" translatable="false">Restart app</string>
+    <string name="crash_restart" translatable="false">Restart</string>
     <string name="database_downgrade" translatable="false">Database downgrades are never supported because they would cause data loss. Install the newer version of Metrolist again.</string>
     <string name="crash_imminent_title" translatable="false">Metrolist is about to crash</string>
-    <string name="crash_imminent_message" translatable="false">What would you like to do?</string>
+    <string name="crash_imminent_message" translatable="false">The crash log is saved. Reload now, or let it crash to read the log.</string>
     <string name="crash_let_it_crash" translatable="false">Let it crash</string>
     <string name="chip_content_description">%1$s, chip</string>
     <string name="global_lyrics_offset">Global lyrics offset</string>
@@ -5734,9 +5750,9 @@
     <string name="crash_action_download" translatable="false">Download</string>
     <string name="crash_back" translatable="false">Back</string>
     <string name="crash_cancel" translatable="false">Cancel</string>
-    <string name="crash_clear" translatable="false">Clear</string>
+    <string name="crash_clear" translatable="false">Delete crash logs</string>
     <string name="crash_close" translatable="false">Close</string>
-    <string name="crash_copy_logs" translatable="false">Copy logs</string>
+    <string name="crash_copy_logs" translatable="false">Copy log</string>
     <string name="crash_screenshot_title" translatable="false">Share the crash report</string>
     <string name="crash_screenshot_description" translatable="false">Screenshots do not include the details needed to fix a crash. Share the report link or crash log instead.</string>
     <string name="crash_screenshot_hint" translatable="false">Share the report link or log, not a screenshot.</string>
@@ -5748,9 +5764,6 @@
     <string name="crash_menu_reload" translatable="false">Reload</string>
     <string name="crash_retry" translatable="false">Retry</string>
     <string name="crash_updates_action" translatable="false">Update</string>
-    <string name="crash_updates_prompt_title" translatable="false">A newer build is available</string>
-    <string name="crash_updates_prompt_text" translatable="false">Metrolist %1$s may already fix this crash. Install it now?</string>
-    <string name="crash_updates_prompt_later" translatable="false">Not now</string>
     <string name="crash_updates_changelog" translatable="false">Changelog</string>
     <string name="crash_updates_check" translatable="false">Check for updates</string>
     <string name="crash_updates_checking" translatable="false">Checking for updates…</string>
@@ -5770,6 +5783,7 @@
     <string name="crash_updates_install_status_invalid" translatable="false">The downloaded APK is invalid or corrupted.</string>
     <string name="crash_updates_install_status_storage" translatable="false">Not enough storage space to install the update.</string>
     <string name="crash_updates_installer_failed" translatable="false">Android\u0027s package installer is unavailable or app installation is restricted on this device.</string>
+    <string name="crash_updates_downloading_title" translatable="false">Downloading the update</string>
     <string name="crash_updates_installing_description" translatable="false">Downloading and installing the update</string>
     <string name="crash_updates_installing_prompt_description" translatable="false">Confirm the system update prompt if shown. Metrolist will close briefly while Android applies the update.</string>
     <string name="crash_updates_installing_title" translatable="false">Installing the update</string>
@@ -5781,7 +5795,27 @@
     <string name="crash_updates_force_install" translatable="false">Install anyway</string>
     <string name="crash_updates_size" translatable="false">Update size</string>
     <string name="crash_updates_version" translatable="false">Metrolist version</string>
-    <string name="crash_upload" translatable="false">Upload</string>
+    <string name="crash_app_version" translatable="false">Metrolist %1$s</string>
+    <string name="crash_clear_description" translatable="false">This deletes every saved crash log on this device.</string>
+    <string name="crash_clear_title" translatable="false">Delete crash logs?</string>
+    <string name="crash_continue" translatable="false">Continue</string>
+    <string name="crash_copy_link" translatable="false">Copy link</string>
+    <string name="crash_delete" translatable="false">Delete</string>
+    <string name="crash_description_continue" translatable="false">Continue to keep listening. To help us fix this, share the log, not a screenshot.</string>
+    <string name="crash_description_save" translatable="false">Restart to keep listening. To help us fix this, save the log and share it, not a screenshot.</string>
+    <string name="crash_log" translatable="false">Crash log</string>
+    <string name="crash_logs_empty" translatable="false">No crash logs</string>
+    <string name="crash_logs_empty_description" translatable="false">If Metrolist crashes, its log is saved here.</string>
+    <string name="crash_save_log" translatable="false">Save log</string>
+    <string name="crash_share_link" translatable="false">Share link</string>
+    <string name="crash_today" translatable="false">Today, %1$s</string>
+    <string name="crash_updates_available" translatable="false">Update available</string>
+    <string name="crash_updates_nightly_hint" translatable="false">The nightly may fix this crash</string>
+    <string name="crash_updates_release_hint" translatable="false">Metrolist %1$s may fix this crash</string>
+    <string name="crash_upload_failed_hint" translatable="false">Tap to try again, or share the log instead.</string>
+    <string name="crash_uploaded" translatable="false">Log uploaded</string>
+    <string name="crash_yesterday" translatable="false">Yesterday, %1$s</string>
+    <string name="crash_upload" translatable="false">Upload log</string>
     <string name="error_audio_output_unavailable">The audio output is unavailable. Check your system audio settings, then try playing again.</string>
     <string name="playlist_removed_from_youtube">This playlist is no longer available on YouTube Music and was removed from your library. Downloaded songs are still available.</string>
     <string name="mini_player_cookie_artwork">Cookie-shaped artwork</string>

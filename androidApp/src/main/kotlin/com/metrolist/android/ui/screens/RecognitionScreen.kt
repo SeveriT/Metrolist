@@ -186,16 +186,19 @@ import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.AlertDialog
 import com.metrolist.shared.ui.components.HistoryEntryGroupPosition
 import com.metrolist.shared.ui.components.InlineSearchField
+import com.metrolist.shared.ui.components.focusOutline
 import com.metrolist.shared.ui.components.isLikedAsState
 import com.metrolist.shared.ui.components.sliders.rememberWavePhase
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.navigation.LocalContentObscured
 import com.metrolist.shared.ui.navigation.LocalNavigator
 import com.metrolist.shared.ui.navigation.LocalRootContentActive
+import com.metrolist.shared.ui.navigation.Navigator
 import com.metrolist.shared.ui.navigation.Screen
 import com.metrolist.shared.ui.theme.ComponentShapes
 import com.metrolist.shared.ui.theme.morphSafe
 import com.metrolist.shared.ui.tv.tvFocusHighlight
+import com.metrolist.shared.ui.tv.tvRowActions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -233,6 +236,7 @@ fun RecognitionScreen(
     val status by MusicRecognitionService.status.collectAsState()
     val isInternalAudio by MusicRecognitionService.isInternalAudio.collectAsState()
     val pendingLaunchStart by MusicRecognitionService.pendingLaunchStart.collectAsState()
+    val pendingScreenStart by MusicRecognitionService.pendingScreenStart.collectAsState()
     val internalAudioEligible by
         remember(context) {
             MusicRecognitionService.observeInternalAudioEligibility(context)
@@ -348,8 +352,15 @@ fun RecognitionScreen(
         )
     }
 
-    LaunchedEffect(Unit) {
-        if (!isTv && canCapture && status is RecognitionStatus.Ready) startRecognition()
+    // Only an explicit request starts listening; a restored or revisited screen stays in its current state.
+    // A finished attempt is retried like "Try again", so reopening the screen after a result still listens.
+    LaunchedEffect(pendingScreenStart) {
+        if (pendingScreenStart) {
+            MusicRecognitionService.consumeScreenStart()
+            if (!isTv && canCapture && status !is RecognitionStatus.Listening && status !is RecognitionStatus.Processing) {
+                startRecognition()
+            }
+        }
     }
 
     BackHandler(enabled = status !is RecognitionStatus.Ready) {
@@ -366,7 +377,8 @@ fun RecognitionScreen(
                 .toDp()
         }
     val chromeAboveContent = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp + 16.dp
-    val topEmptySpace = (screenHeight / 2 - chromeAboveContent - HeroBlobCenterOffset).coerceAtLeast(0.dp)
+    // Centring the hero on a short TV screen would push its message under the mini player, where a remote can't scroll it out.
+    val topEmptySpace = if (isTv) 0.dp else (screenHeight / 2 - chromeAboveContent - HeroBlobCenterOffset).coerceAtLeast(0.dp)
 
     SettingsSubScreen(
         title = stringResource(Res.string.recognition),
@@ -609,7 +621,9 @@ private fun RecognitionHistoryRow(
             Modifier
                 .fillMaxWidth()
                 .padding(vertical = 1.dp)
+                .focusOutline(shape)
                 .clip(shape)
+                .tvRowActions()
                 .clickable(enabled = playable, onClick = onPlay),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -853,7 +867,7 @@ private fun RecognitionHero(
                             .then(
                                 if (kind == HeroKind.Capture) {
                                     Modifier
-                                        .tvFocusHighlight(CircleShape)
+                                        .tvFocusHighlight(CircleShape, outlined = true)
                                         .semantics { contentDescription = captureLabel }
                                         .clickable(role = Role.Button, onClickLabel = captureLabel, onClick = onCapture)
                                 } else {
@@ -1540,4 +1554,9 @@ private fun RecognitionNoMatchContent(
         message = message.ifBlank { stringResource(Res.string.recognition_no_match_message) },
         onRetry = onTryAgain,
     )
+}
+
+fun Navigator.openRecognition() {
+    MusicRecognitionService.requestScreenStart()
+    navigate(Screen.Recognition)
 }

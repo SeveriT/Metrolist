@@ -121,6 +121,7 @@ import com.metrolist.shared.ui.navigation.AdaptiveWidthBreakpoint
 import com.metrolist.shared.ui.navigation.ContentMaxWidth
 import com.metrolist.shared.ui.navigation.prefersHorizontalShelves
 import com.metrolist.shared.ui.navigation.widthBreakpoint
+import com.metrolist.shared.ui.tv.tvCarouselItem
 import com.metrolist.shared.ui.utils.DragScrollableColumn
 import com.metrolist.shared.ui.utils.carouselScroll
 import com.metrolist.shared.ui.utils.desktopArrowScroll
@@ -835,6 +836,7 @@ private fun HomeCarouselShelf(
                 isPlaying,
                 carouselItemDrawInfo,
                 Modifier.maskClip(carouselArtworkShape(item)),
+                Modifier.tvCarouselItem(state, index, carouselItemDrawInfo),
             )
         }
     }
@@ -856,9 +858,10 @@ private fun CarouselItem(
     isPlaying: State<Boolean>,
     carouselItemDrawInfo: CarouselItemDrawInfo? = null,
     artworkModifier: Modifier = Modifier,
+    modifier: Modifier = Modifier,
 ) {
     val playback by rememberItemPlayback(item.id, currentSongId, isPlaying)
-    Box((if (carouselItemDrawInfo == null) Modifier.width(itemWidth) else Modifier.fillMaxWidth()).clipToBounds()) {
+    Box(modifier.then(if (carouselItemDrawInfo == null) Modifier.width(itemWidth) else Modifier.fillMaxWidth()).clipToBounds()) {
         val enabled = !item.isUnavailable && isItemEnabled(item)
         YTGridItem(
             item = item,

@@ -130,6 +130,7 @@ import com.metrolist.shared.youtube.playback.formatPlaybackLogDetails
 import com.metrolist.shared.youtube.playback.matchingLiveState
 import com.metrolist.shared.youtube.playback.playbackErrorResource
 import com.metrolist.shared.youtube.playback.playbackSessionIdentityFingerprint
+import com.metrolist.shared.youtube.playback.startsWithTokenlessAudio
 import com.metrolist.shared.youtube.playback.throwableDiagnostics
 import com.metrolist.shared.youtube.playback.toPlaybackLogDetails
 import kotlinx.coroutines.CancellationException
@@ -226,7 +227,7 @@ internal fun shouldRequestDesktopVideo(
     isVideoSong: Boolean,
     synchronizedPlayback: Boolean = false,
     videoPlaybackEnabled: Boolean = true,
-): Boolean = videoPlaybackEnabled && (isVideoSong || (!synchronizedPlayback && (showVideoViewer || showVideoFullscreen)))
+): Boolean = videoPlaybackEnabled && (showVideoViewer || showVideoFullscreen) && (isVideoSong || !synchronizedPlayback)
 
 internal fun shouldRefreshVideoForManualRequest(
     isVideoAvailable: Boolean,
@@ -350,7 +351,7 @@ internal fun desktopStreamRecoveryHints(
                             !WebPoTokenHealth.tokensRejected()
                     },
         )
-    return if (category == PlaybackFailureCategory.SABR_ATTESTATION && action == PlaybackRecoveryAction.RETRY_CLIENT) {
+    return if (category == PlaybackFailureCategory.SABR_ATTESTATION) {
         retryHints.copy(sabrFirst = false)
     } else {
         retryHints
@@ -1027,7 +1028,15 @@ object PlayerState {
         }
         UiState.showVideoViewer = true
         scope.launch {
-            if (!video.switchToVideoAudio(song, resource)) {
+            val attached =
+                if (shouldSwitchToCounterpartAudio(song.id, resource)) {
+                    video.switchToVideoAudio(song, resource)
+                } else if (player.currentPlaybackResource.value?.hasVideo == true) {
+                    true
+                } else {
+                    player.attachVideoResource(resource)
+                }
+            if (!attached) {
                 if (
                     currentTrack?.id == song.id &&
                     (UiState.showVideoViewer || UiState.showVideoFullscreen)
@@ -1177,7 +1186,7 @@ object PlayerState {
                         desiredPlayback.value = playing
                         ListenTogetherState.listenTogetherManager.publishHostPlaybackChange(trackChanged = true)
                     } else {
-                        player.attachPlaybackResource(resource)
+                        if (!player.attachVideoResource(resource)) return@launch
                     }
                     UiState.showVideoViewer = true
                     video.setAvailability(true)
@@ -1620,7 +1629,15 @@ object PlayerState {
                     resolve = { excluded ->
                         resolver.resolveRemote(
                             song.id,
-                            song.toContentHints().copy(playbackClientOverrideId = null),
+                            song
+                                .toContentHints(
+                                    wantVideo =
+                                        resource.musicVideoId != null ||
+                                            (
+                                                resource.hasVideo &&
+                                                    (UiState.showVideoViewer || UiState.showVideoFullscreen || isVideoActive)
+                                            ),
+                                ).copy(playbackClientOverrideId = null),
                             playbackAudioQuality(),
                             song,
                             refresh = true,
@@ -1650,10 +1667,17 @@ object PlayerState {
         // so the download continues on the new URL instead of the song stopping when the buffer runs out.
         player.directStreamRenewal = renewal@{ failed, track, action, onConfigurationRefreshed ->
             val resolver = GlobalYouTubeRepository.streamResolver ?: return@renewal null
-            // Keep the failed stream's video intent, so a music-video counterpart resolves to the same media.
+            // Keep the failed stream's video intent only while video presentation is active.
             val hints =
                 desktopStreamRecoveryHints(
-                    track.toContentHints().copy(wantVideo = failed.hasVideo),
+                    track.toContentHints(
+                        wantVideo =
+                            failed.musicVideoId != null ||
+                                (
+                                    failed.hasVideo &&
+                                        (UiState.showVideoViewer || UiState.showVideoFullscreen || isVideoActive)
+                                ),
+                    ),
                     failed,
                     PlaybackFailureCategory.CDN_FORBIDDEN,
                     action,
@@ -1719,8 +1743,16 @@ object PlayerState {
                     collectorContext.isActive && isCurrentPlaybackTransition(generation) &&
                         player.currentPlaybackInstanceId == failedPlaybackInstanceId && currentTrack?.id == videoId
                 val resolver = GlobalYouTubeRepository.streamResolver ?: return@collect
-                val hints = track.toContentHints()
                 var resource = player.currentPlaybackResource.value
+                var hints =
+                    track.toContentHints(
+                        wantVideo =
+                            resource?.musicVideoId != null ||
+                                (
+                                    resource?.hasVideo == true &&
+                                        (UiState.showVideoViewer || UiState.showVideoFullscreen || isVideoActive)
+                                ),
+                    )
                 var recoveryError = failure.cause ?: IllegalStateException(failure.message)
                 var category =
                     failure.category.takeUnless { it == PlaybackFailureCategory.UNKNOWN }
@@ -1777,25 +1809,18 @@ object PlayerState {
                             if (!isCurrentRecovery()) return@collect
                             break
                         }
-                        excludedProfiles +=
-                            PlaybackRecoveryPolicy.recoveryExclusions(
-                                category,
-                                resource,
-                                failure.playbackPositionMs,
-                                action,
-                            )
                         attempts++
 
-                        if (
+                        val shouldReportProfileFailure =
                             resource != null &&
-                            action != PlaybackRecoveryAction.RELOAD_PLAYER_CONFIG &&
-                            (
-                                category == PlaybackFailureCategory.CDN_FORBIDDEN ||
-                                    category == PlaybackFailureCategory.SABR_PROTOCOL ||
-                                    category == PlaybackFailureCategory.SABR_ATTESTATION ||
-                                    action == PlaybackRecoveryAction.RETRY_CLIENT
-                            )
-                        ) {
+                                action != PlaybackRecoveryAction.RELOAD_PLAYER_CONFIG &&
+                                (
+                                    category == PlaybackFailureCategory.CDN_FORBIDDEN ||
+                                        category == PlaybackFailureCategory.SABR_PROTOCOL ||
+                                        category == PlaybackFailureCategory.SABR_ATTESTATION ||
+                                        action == PlaybackRecoveryAction.RETRY_CLIENT
+                                )
+                        if (shouldReportProfileFailure) {
                             resolver.reportPlaybackFailure(
                                 videoId = videoId,
                                 clientName = resource.clientName,
@@ -1804,6 +1829,9 @@ object PlayerState {
                                 hints = hints,
                                 category = category,
                             )
+                            if (category != PlaybackFailureCategory.URL_EXPIRED) {
+                                excludedProfiles += resource.profileId
+                            }
                         }
 
                         resolvedResource =
@@ -1863,6 +1891,9 @@ object PlayerState {
                                 } catch (error: Exception) {
                                     recoveryError = error
                                     category = PlaybackFailureClassifier.fromThrowable(error)
+                                    if (hints.wantVideo && category == PlaybackFailureCategory.PLAYABILITY) {
+                                        hints = hints.copy(wantVideo = false)
+                                    }
                                     PlaybackRecoveryPolicy.retainCurrentResourceAfterFailedRefresh(action, resource)
                                 }
                             }
@@ -2545,7 +2576,9 @@ object PlayerState {
             dependenciesReady.await()
             sessionReady.await()
             PlaybackNetworkStateStore.state.first { it.connected }
-            GlobalYouTubeRepository.streamResolver?.prewarm()
+            // Audio that starts without a PO token would only load the token browser to take memory.
+            val mintPoToken = !GlobalYouTube.innerTube.startsWithTokenlessAudio(playbackAudioQuality())
+            GlobalYouTubeRepository.streamResolver?.prewarm(mintPoToken)
         }
         scope.launch {
             restoration.await()

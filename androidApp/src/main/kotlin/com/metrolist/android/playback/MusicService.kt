@@ -1620,6 +1620,8 @@ class MusicService :
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB)
             }
 
+        val initialLikeFirst = Settings.shared.replaceSystemPreviousWithLike
+        val initialButtons = createMediaButtonPreferences(initialLikeFirst)
         mediaSession =
             MediaLibrarySession
                 .Builder(this, media3Player!!, AutomotiveSessionCallback())
@@ -1649,8 +1651,15 @@ class MusicService :
                             .build(),
                     ),
                 ).setSessionActivity(sessionActivityPendingIntent)
-                .setMediaButtonPreferences(createMediaButtonPreferences(Settings.shared.replaceSystemPreviousWithLike))
-                .build()
+                .apply {
+                    if (initialLikeFirst) {
+                        setMediaButtonPreferences(initialButtons)
+                    } else {
+                        // Reserving the skip slots can collapse the seek bar when System UI shows the timestamps.
+                        @Suppress("DEPRECATION")
+                        setCustomLayout(initialButtons)
+                    }
+                }.build()
                 .also(::addSession)
                 .also { session ->
                     @Suppress("DEPRECATION")
@@ -1679,9 +1688,19 @@ class MusicService :
                 state to likeFirst
             }.distinctUntilChanged()
                 .collect { (_, likeFirst) ->
-                    mediaSession?.setMediaButtonPreferences(
-                        createMediaButtonPreferences(likeFirst, createRadioButton(startRadioLabel), createAddToPlaylistButton()),
-                    )
+                    val session = mediaSession ?: return@collect
+                    val buttons = createMediaButtonPreferences(likeFirst, createRadioButton(startRadioLabel), createAddToPlaylistButton())
+                    if (likeFirst) {
+                        session.setMediaButtonPreferences(buttons)
+                    } else {
+                        if (session.mediaButtonPreferences.isNotEmpty()) {
+                            // Clearing preferences alone leaves Media3's slot reservations in the platform extras.
+                            session.setMediaButtonPreferences(emptyList())
+                            session.setSessionExtras(session.sessionExtras)
+                        }
+                        @Suppress("DEPRECATION")
+                        session.setCustomLayout(buttons)
+                    }
                 }
         }
     }
@@ -2148,8 +2167,6 @@ class MusicService :
                 )
             budget = decision.budget
             if (decision.action == PlaybackRecoveryAction.NONE) break
-            excludedProfiles +=
-                PlaybackRecoveryPolicy.recoveryExclusions(failureCategory, failedResource, failure.playbackPositionMs, decision.action)
             PlaybackEventLog.info(
                 kind = PlaybackEventKind.RECOVERY,
                 message = "Trying Android playback recovery action ${decision.action}.",
@@ -2183,6 +2200,9 @@ class MusicService :
                         hints = hints,
                         category = failureCategory,
                     )
+                    if (failureCategory != PlaybackFailureCategory.URL_EXPIRED) {
+                        excludedProfiles += resource.profileId
+                    }
                 }
 
             // Music video streams fail in ways their audio does not, so the last request asks for the audio alone.
@@ -2619,6 +2639,16 @@ class MusicService :
             var result =
                 selection.cachedAudio?.let { PlaybackFetchResult(resource = it) }
                     ?: resolveWithinBudget()
+            if (result.resource == null && result.failure != null && wantVideo) {
+                try {
+                    cachedAudioResource(wantVideo = true, videoResolutionFailed = true) {
+                        audioCacheManager.getCachedPlaybackResource(playbackSong)
+                    }?.let { result = PlaybackFetchResult(resource = it) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
+            }
             while (
                 result.resource == null &&
                 result.failure != null &&

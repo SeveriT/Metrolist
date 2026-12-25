@@ -104,6 +104,7 @@ import com.metrolist.shared.model.SortDirection
 import com.metrolist.shared.model.groupHistory
 import com.metrolist.shared.model.historyEntryTimeText
 import com.metrolist.shared.model.toggleDisplayedHistorySelection
+import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.AlertDialog
 import com.metrolist.shared.ui.components.CollapsingTopAppBar
 import com.metrolist.shared.ui.components.ContainedLoadingIndicator
@@ -132,7 +133,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -214,7 +215,7 @@ fun HistoryContent(
             HistoryDateBucket.THIS_WEEK to stringResource(Res.string.this_week),
             HistoryDateBucket.LAST_WEEK to stringResource(Res.string.last_week),
         )
-    val timeZone = TimeZone.currentSystemDefault()
+    val timeZone = TimeZoneContext.System.currentTimeZone()
     val day = Instant.fromEpochMilliseconds(nowMs).toLocalDateTime(timeZone).date
     val grouped =
         remember(displayedEntries, sortMode, day, timeZone, bucketLabels, formatMonth, LocalLocale.current) {
@@ -363,7 +364,7 @@ fun HistoryContent(
                             }
                             grouped.forEach { (header, sectionEntries) ->
                                 if (header.isNotEmpty()) {
-                                    item(key = "header_$header") {
+                                    item(key = "header_$header", contentType = "header") {
                                         Text(
                                             header,
                                             style = MaterialTheme.typography.labelLarge,
@@ -373,7 +374,11 @@ fun HistoryContent(
                                         )
                                     }
                                 }
-                                itemsIndexed(sectionEntries, key = { _, entry -> entry.id }) { index, entry ->
+                                itemsIndexed(
+                                    sectionEntries,
+                                    key = { _, entry -> entry.id },
+                                    contentType = { _, _ -> "history_entry" },
+                                ) { index, entry ->
                                     val groupPosition =
                                         when {
                                             sectionEntries.size == 1 -> HistoryEntryGroupPosition.SINGLE
@@ -414,7 +419,7 @@ fun HistoryContent(
                                 }
                             }
                             if (onLoadMore != null) {
-                                item(key = "history_load_more") {
+                                item(key = "history_load_more", contentType = "load_more") {
                                     LaunchedEffect(displayedEntries.size) { onLoadMore() }
                                     Box(Modifier.fillMaxWidth().padding(MdSpacing.sm), contentAlignment = Alignment.Center) {
                                         ContainedLoadingIndicator()
@@ -427,7 +432,7 @@ fun HistoryContent(
             }
         }
 
-        if (isPullToRefreshSupported && canRefresh) {
+        if (isPullToRefreshSupported && canRefresh && !LocalIsTv.current) {
             var userRefreshing by remember { mutableStateOf(false) }
             val isLoadingNow by rememberUpdatedState(isLoading)
             LaunchedEffect(userRefreshing) {

@@ -94,6 +94,8 @@ import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.theme.rememberReducedMotion
 import com.metrolist.shared.ui.tv.tvFocusHighlight
+import com.metrolist.shared.ui.tv.tvRowActions
+import com.metrolist.shared.ui.utils.turn
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -162,6 +164,7 @@ fun ExpressiveMiniPlayer(
             modifier
                 .fillMaxWidth()
                 .onFocusChanged { isFocused = it.isFocused }
+                .tvRowActions()
                 .onPreviewKeyEvent { event ->
                     if (isFocused && event.type == KeyEventType.KeyUp && (event.key == Key.Enter || event.key == Key.DirectionCenter)) {
                         onDpadExpand()
@@ -231,12 +234,12 @@ fun ExpressiveMiniPlayer(
                         modifier =
                             Modifier
                                 .size(artworkSize)
-                                .graphicsLayer { rotationZ = artworkShapeRotation.value }
+                                .turn { artworkShapeRotation.value }
                                 .clip(artworkShape)
                                 .then(
                                     if (settings.expressiveMiniPlayerArtworkPlayback) {
                                         Modifier
-                                            .tvFocusHighlight(artworkShape, scale = 1f)
+                                            .tvFocusHighlight(artworkShape, scale = 1f, outlined = true)
                                             .clickable(
                                                 enabled = playbackEnabled,
                                                 role = Role.Button,
@@ -317,8 +320,13 @@ fun ExpressiveMiniPlayer(
                 if (buttons.isNotEmpty()) {
                     Spacer(Modifier.width(8.dp))
                     Row(
-                        modifier = Modifier.widthIn(max = controlsMaxWidth).height(48.dp).horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        // The buttons stay left to right in RTL languages, so an overflowing row also starts at its left end.
+                        modifier =
+                            Modifier
+                                .widthIn(max = controlsMaxWidth)
+                                .height(48.dp)
+                                .horizontalScroll(rememberScrollState(), reverseScrolling = layoutDirection == LayoutDirection.Rtl),
+                        horizontalArrangement = Arrangement.Absolute.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         buttons.forEach { button ->
@@ -436,7 +444,7 @@ private fun ExpressiveMiniButton(
         modifier =
             Modifier
                 .size(36.dp)
-                .tvFocusHighlight(CircleShape, scale = 1f)
+                .tvFocusHighlight(CircleShape, scale = 1f, outlined = true)
                 .clip(CircleShape)
                 .background(background)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
