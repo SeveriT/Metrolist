@@ -446,7 +446,7 @@ class Settings(
     var showMiniPlayerPlaylistButton by preference(ShowMiniPlayerPlaylistButtonKey, false)
     var showMiniPlayerLikeButton by preference(ShowMiniPlayerLikeButtonKey, true)
     var showMiniPlayerSubscribeButton by preference(ShowMiniPlayerSubscribeButtonKey, false)
-    var showExpressiveMiniPlayerPreviousButton by preference(ShowExpressiveMiniPlayerPreviousButtonKey, true)
+    var showExpressiveMiniPlayerPreviousButton by preference(ShowExpressiveMiniPlayerPreviousButtonKey, false)
     var showExpressiveMiniPlayerPlayPauseButton by preference(ShowExpressiveMiniPlayerPlayPauseButtonKey, true)
     var showExpressiveMiniPlayerNextButton by preference(ShowExpressiveMiniPlayerNextButtonKey, true)
     var showExpressiveMiniPlayerPlaylistButton by preference(ShowExpressiveMiniPlayerPlaylistButtonKey, false)
@@ -469,7 +469,7 @@ class Settings(
 
     val isPlayerCastButtonVisible: Boolean
         get() = (castEnabled || deviceConnectEnabled) && showPlayerCastButton
-    var playerBackgroundStyle by preference(PlayerBackgroundStyle.SOLID)
+    var playerBackgroundStyle by preference(PlayerBackgroundStyle.GRADIENT)
     var sliderStyle by preference(SliderStyle.DEFAULT)
     var sliderTrackThicknessDp by preference(SliderTrackThicknessDpKey, 5f)
     var playbackSpeed by preference(PlaybackSpeedKey, 1f)
@@ -501,7 +501,7 @@ class Settings(
     var audioBoostDb by preference(AudioBoostDbKey, 0f)
     var playerType by preference(PlayerType.MODERN)
     var miniPlayerType by preference(MiniPlayerType.EXPRESSIVE)
-    var useRoundedRectPlayButton by preference(false)
+    var useRoundedRectPlayButton by preference(true)
     var playerActionsAtBottom by preference(PlayerActionsAtBottomKey, false)
     var monochromePlayerControls by preference(MonochromePlayerControlsKey, false)
     var cropAlbumArt by preference(true)
@@ -514,8 +514,8 @@ class Settings(
     var multilineSongTitles by preference(MultilineSongTitlesKey, false)
     var forceBottomNavBar by preference(ForceBottomNavBarKey, false)
     var slimNavBar by preference(SlimNavBarKey, false)
-    var floatingNavBar by preference(FloatingNavBarKey, false)
-    var floatingTopBar by preference(FloatingTopBarKey, false)
+    var floatingNavBar by preference(FloatingNavBarKey, true)
+    var floatingTopBar by preference(FloatingTopBarKey, true)
     var floatingSearch by preference(false)
     var voiceSearchEnabled by preference(VoiceSearchEnabledKey, true)
 
@@ -529,9 +529,9 @@ class Settings(
     val isAnimatedArtworkOrCanvasEnabled: Boolean
         get() = isCanvasEnabled || enableAnimatedCovers
 
-    var audioQuality by preference("AUTO")
-    var audioNormalization by preference(false)
-    var loudnessLevel by preference(LoudnessLevelKey, LoudnessLevel.BALANCED)
+    var audioQuality by preference("HIGH")
+    var audioNormalization by preference(true)
+    var loudnessLevel by preference(LoudnessLevelKey, LoudnessLevel.AGGRESSIVE)
     var volume by preference(0.7f)
 
     /** False until a volume is saved, so Android keeps full volume instead of the desktop default. */
@@ -546,7 +546,7 @@ class Settings(
     var useLegacyShuffle by preference(UseLegacyShuffleKey, true)
 
     // Fork: Smart shuffle plays one recommendation after every this many of the playlist's songs (2-5).
-    var smartShuffleEvery by preference(3)
+    var smartShuffleEvery by preference(2)
     var rememberShuffleAndRepeat by preference(true)
     var shuffleEnabled by preference(false)
     var androidAutoTargetPlaylist by preference(AndroidAutoTargetPlaylistKey, "")
@@ -571,8 +571,8 @@ class Settings(
     var carLightsDoorsRole by preference(CarLightsDoorsRoleKey, CarLightRole.SECONDARY)
     var carLightsRearRole by preference(CarLightsRearRoleKey, CarLightRole.TERTIARY)
     var carLightsVivid by preference(CarLightsVividKey, true)
-    var crossfadeEnabled by preference(false)
-    var crossfadeDuration by preference(10f)
+    var crossfadeEnabled by preference(true)
+    var crossfadeDuration by preference(5f)
     var crossfadeGapless by preference(true)
     private var storedOfflineMode by preference(OfflineModeKey, OfflineMode.OFF)
     var offlineMode: OfflineMode
@@ -584,14 +584,14 @@ class Settings(
 
     var automixMobileData by preference(AutomixMobileDataKey, false)
     var audioOffloadFailedBuild by preference(AudioOffloadFailedBuildKey, "")
-    var sponsorBlockEnabled by preference(SponsorBlockEnabledKey, false)
+    var sponsorBlockEnabled by preference(SponsorBlockEnabledKey, true)
     var skipSilence by preference(false)
     var skipSilenceInstant by preference(false)
     var keepPausedOnSongChange by preference(KeepPausedOnSongChangeKey, false)
     var playAlongsideOtherApps by preference(PlayAlongsideOtherAppsKey, false)
     var autoSkipNextOnError by preference(false)
     var seekExtraSeconds by preference(false)
-    var seekDurationSeconds by preference(SeekDurationSecondsKey, 10)
+    var seekDurationSeconds by preference(SeekDurationSecondsKey, 5)
     var podcastSeekOnSkip by preference(PodcastSeekOnSkipKey, false)
     var pauseOnMute by preference(PauseOnMuteKey, false)
     var replaceSystemPreviousWithLike by preference(ReplaceSystemPreviousWithLikeKey, false)
@@ -607,20 +607,20 @@ class Settings(
     var lyricsTextSize by preference(36f)
 
     // Fork: size of lyrics without line timing (plain text); synced lyrics use lyricsTextSize.
-    var plainLyricsTextSize by preference(16f)
-    var lyricsLineSpacing by preference(1.3f)
+    var plainLyricsTextSize by preference(26f)
+    var lyricsLineSpacing by preference(1.2f)
     var lyricsPlusLighter by preference(LyricsPlusLighterKey, true)
     var lyricsNeutralColor by preference(LyricsNeutralColorKey, false)
     var lyricsAlwaysShowBackgroundLines by preference(LyricsAlwaysShowBackgroundLinesKey, false)
     var subtitleTextSize by preference(16f)
     var lyricsClickToSeek by preference(true)
-    var showLyricsOnPlayer by preference(ShowLyricsOnPlayerKey, false)
+    var showLyricsOnPlayer by preference(ShowLyricsOnPlayerKey, true)
     var activeLyricsAboveArtwork by preference(ActiveLyricsAboveArtworkKey, false)
     var lyricsActiveByRealTiming by preference(LyricsActiveByRealTimingKey, false)
-    var lyricsProgressiveBlur by preference(LyricsProgressiveBlurKey, false)
+    var lyricsProgressiveBlur by preference(LyricsProgressiveBlurKey, true)
 
     // Fork: strongest blur (dp) of the progressive lyrics blur, at the edges.
-    var lyricsProgressiveBlurStrength by preference(8f)
+    var lyricsProgressiveBlurStrength by preference(4f)
 
     var lyricsTextPosition by preference("CENTER")
     var activeLyricsTextPosition by preference(ActiveLyricsTextPositionKey, "CENTER")
@@ -677,9 +677,9 @@ class Settings(
     var preferWordSyncedLyrics by preference(PreferWordSyncedLyricsKey, true)
     var canvasContentOrder by preference(CanvasContentOrderKey, "YOUTUBE_MUSIC_VIDEO,SPOTIFY_CANVAS,APPLE_MUSIC")
     var canvasEnabledSources by preference(CanvasEnabledSourcesKey, "")
-    var lyricsShowTranslations by preference(false)
-    var lyricsAiTranslationEnabled by preference(false)
-    var lyricsAiProvider by preference("OpenRouter")
+    var lyricsShowTranslations by preference(true)
+    var lyricsAiTranslationEnabled by preference(true)
+    var lyricsAiProvider by preference("DeepL (keyless)")
     var lyricsAiApiKey by preference("")
     var lyricsOpenRouterOAuthKey by preference(LyricsOpenRouterOAuthKey, "")
     var lyricsOpenRouterOAuthSession by preference(LyricsOpenRouterOAuthSessionKey, "")
@@ -785,7 +785,7 @@ class Settings(
     var lyricsAiBaseUrl by preference("https://openrouter.ai/api/v1/chat/completions")
     var lyricsAiModel by preference(AiProviderPresets.defaultLyricsModel)
 
-    var lyricsAiTargetLanguage by preference("device")
+    var lyricsAiTargetLanguage by preference("en")
     var lyricsAiTranslationMode by preference("Literal")
     var lyricsAiActivationMode by preference("Automatic")
     var lyricsAiSystemPrompt by preference("")
@@ -804,7 +804,7 @@ class Settings(
 
     var respectAgentPositioning by preference(true)
 
-    var lyricsHideStatusBarInFullscreen by preference(false)
+    var lyricsHideStatusBarInFullscreen by preference(true)
 
     var pauseListenHistory by preference(false)
     var pauseSearchHistory by preference(false)
@@ -840,8 +840,8 @@ class Settings(
     var showCachedPlaylist by preference(true)
 
     var songCacheEnabled by preference(true)
-    var maxSongCacheSize by preference(1024)
-    var maxImageCacheSize by preference(512)
+    var maxSongCacheSize by preference(2048)
+    var maxImageCacheSize by preference(2048)
     var audioCacheLocation by preference("INTERNAL")
     var downloadLocation by preference("INTERNAL")
     var customDownloadPath by preference("")
@@ -908,7 +908,7 @@ class Settings(
     var lastFmEnabled by preference(true)
     var lastFmUseNowPlaying by preference(true)
     var lastFmActivityEnabled by preference(true)
-    var lastFmDelayPercent by preference(0.5f)
+    var lastFmDelayPercent by preference(0.25f)
     var lastFmMinDuration by preference(30)
     var lastFmMaxDelay by preference(180)
     var artistBannerSource by preference("YOUTUBE")
@@ -936,7 +936,7 @@ class Settings(
     var pendingScrobblesJson by preference("[]")
     var corruptPendingScrobblesJson by preference("")
     var systemInDarkTheme by preference(false)
-    var listenTogetherEnabled by preference(ListenTogetherEnabledKey, true)
+    var listenTogetherEnabled by preference(ListenTogetherEnabledKey, false)
     var listenTogetherDesktopSession by preference("")
     var listenTogetherUsername by preference("")
     var listenTogetherServerUrl by preference(DEFAULT_LISTEN_TOGETHER_SERVER_URL)
@@ -962,10 +962,10 @@ class Settings(
     var remoteApiClients by preference(RemoteApiClientsKey, "")
 
     var swipeThumbnail by preference(true)
-    var swipeSensitivity by preference(73f)
-    var swipeToSong by preference(SwipeToSongKey, false)
+    var swipeSensitivity by preference(100f)
+    var swipeToSong by preference(SwipeToSongKey, true)
     var swipeToRemoveSong by preference(SwipeToRemoveSongKey, false)
-    var swipeToRemoveFromQueue by preference(SwipeToRemoveFromQueueKey, false)
+    var swipeToRemoveFromQueue by preference(SwipeToRemoveFromQueueKey, true)
     var autoLoadMore by preference(true)
     var classicRecommendations by preference(ClassicRecommendationsKey, false)
     val useLocalHomeRecommendations: Boolean
@@ -975,7 +975,7 @@ class Settings(
     var preventDuplicateTracksInQueue by preference(false)
     var addToQueueBeforeUpcoming by preference(AddToQueueBeforeUpcomingKey, true)
     var innerTubeCookie by preference("")
-    var isQueueLocked by preference(true)
+    var isQueueLocked by preference(false)
     var playerConfigRemoteJson by preference("")
     var playerConfigRemoteFetchedAt by preference(0L)
     var playerConfigRemoteSourceUrl by preference(PlayerConfigRemoteSourceUrlKey, "")
@@ -1009,11 +1009,11 @@ class Settings(
     var appleMusicArtistVideoResolution by preference(AppleMusicArtistVideoResolutionKey, AnimatedCoverResolution.MEDIUM_720)
     var animatedCoverCacheJson by preference(AnimatedCoverCacheJsonKey, "{}")
     var appleMusicArtistCacheJson by preference(AppleMusicArtistCacheJsonKey, "{}")
-    var animatedArtworkCacheSize by preference(AnimatedArtworkCacheSizeKey, 2048)
+    var animatedArtworkCacheSize by preference(AnimatedArtworkCacheSizeKey, 1024)
 
     var musicVideoCacheJson by preference(MusicVideoCacheJsonKey, "{}")
     var musicVideoPlaybackEnabled by preference(MusicVideoPlaybackEnabledKey, true)
-    var musicVideoQuality by preference(MusicVideoQualityKey, MusicVideoQuality.AUTO)
+    var musicVideoQuality by preference(MusicVideoQualityKey, MusicVideoQuality.P1440)
     var youtubeCanvasQuality by preference(YouTubeCanvasQualityKey, MusicVideoQuality.P480)
 
     var libraryViewType by preference(LibraryViewType.LIST)
