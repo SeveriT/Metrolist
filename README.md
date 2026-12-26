@@ -31,15 +31,17 @@ A personal fork of [Metrolist](https://github.com/MetrolistGroup/Metrolist), the
 
 ## Install
 
-There are no prebuilt releases; build the Android app yourself:
+Download the APK from [Releases](https://github.com/SeveriT/Metrolist/releases/latest).
+
+The app keeps Metrolist's package name, so it replaces the official app instead of installing next to it. Because the signing key differs, export a backup first (Settings → Backup and restore), uninstall the official app, install this one and restore the backup. Updates don't come through the app: check Releases for new versions.
+
+### Build it yourself
 
 ```
-./gradlew :androidApp:assembleStandardRelease
+./gradlew :androidApp:assembleFossRelease
 ```
 
 See [docs/development.md](docs/development.md) for the setup (Java 25, Android SDK, NDK). Release builds are signed with the key set in `~/.gradle/gradle.properties` (`metrolist.signing.storeFile`, `.storePassword`, `.keyAlias`).
-
-The app keeps Metrolist's package name, so it replaces the official app instead of installing next to it. Because the signing key differs, uninstall the official app first, after exporting a backup in Settings → Backup and restore.
 
 ## Branches
 
