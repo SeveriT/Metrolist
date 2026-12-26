@@ -214,6 +214,7 @@ import com.metrolist.shared.generated.resources.technical_information
 import com.metrolist.shared.generated.resources.window_title_now_playing
 import com.metrolist.shared.generated.resources.youtube_session_expired_message
 import com.metrolist.shared.generated.resources.youtube_session_expired_title
+import com.metrolist.shared.network.SystemProxySelector
 import com.metrolist.shared.network.WindowsTrustStore
 import com.metrolist.shared.playlist.PendingPlaylistAdds
 import com.metrolist.shared.remoteapi.RemoteApiHost
@@ -223,6 +224,7 @@ import com.metrolist.shared.settings.LibraryFilterType
 import com.metrolist.shared.settings.PlayerBackgroundStyle
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.settings.awaitDesktopCredentialChanges
+import com.metrolist.shared.settings.awaitDesktopCredentialRetry
 import com.metrolist.shared.settings.defaultOpenTabRoot
 import com.metrolist.shared.settings.defaultOpenTabScreen
 import com.metrolist.shared.settings.desktopDefaultOpenTab
@@ -245,6 +247,7 @@ import com.metrolist.shared.ui.components.HomeLoadingPlaceholder
 import com.metrolist.shared.ui.components.LoadingScreen
 import com.metrolist.shared.ui.components.LocalDownloadedSongIds
 import com.metrolist.shared.ui.components.LocalVisualWorkActive
+import com.metrolist.shared.ui.components.PlaylistCollaborationDialogs
 import com.metrolist.shared.ui.components.PlaylistSaveFeedback
 import com.metrolist.shared.ui.components.PlaylistSnackbarHost
 import com.metrolist.shared.ui.components.PopupVisibility
@@ -277,7 +280,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -688,9 +690,6 @@ private fun DesktopWindowScope.AppContent(
                             seedColor = UiState.seedColor,
                             toggleFullscreen = { toggleWindowFullscreen() },
                             onBackgroundFocusChanged = { isPlayerBackgroundFocused = it },
-                            onFocus = {
-                                requestFocus()
-                            },
                         )
                     }
                 }
@@ -708,6 +707,7 @@ private fun DesktopWindowScope.AppContent(
                 SettingsOverlay(colorScheme)
             }
             YouTubeSyncSnackbar(AppState.snackbarHostState)
+            PlaylistCollaborationDialogs(remember { GlobalContext.get().get() })
             val snackbarScheme = rememberUpdatedState(colorScheme)
             PlaylistSaveFeedback(AppState.snackbarHostState)
             PlaylistSnackbarHost(AppState.snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter)) { data ->
@@ -991,7 +991,10 @@ fun main(args: Array<String>) {
         // Xlib must enter thread-safe mode before AWT can initialize it on Linux/X11.
         if (OsUtil.isLinux && !WaylandScale.configureNativeWaylandBackend()) initializeLinuxX11Threading()
         // The JDK reads this once when its default proxy selector initializes.
-        if (OsUtil.isWindows) System.getProperties().putIfAbsent("java.net.useSystemProxies", "true")
+        if (OsUtil.isWindows) {
+            System.getProperties().putIfAbsent("java.net.useSystemProxies", "true")
+            SystemProxySelector.install()
+        }
         val _ = runCatching { System.getProperty("metrolist.cds.cache")?.let { File(it).mkdirs() } }
         startup.trace("main")
         if (recoveryIndex >= 0 || pendingReport != null) {
@@ -1368,7 +1371,7 @@ private fun runDesktopApp(args: Array<String>) {
 
                         false -> {
                             retryDelayMs = (retryDelayMs * 2).coerceAtMost(30_000L)
-                            delay(retryDelayMs)
+                            awaitDesktopCredentialRetry(retryDelayMs)
                         }
                     }
                 }

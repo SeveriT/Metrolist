@@ -3,7 +3,6 @@
 package com.metrolist.android.ui
 
 import android.app.SearchManager
-import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.nfc.NfcAdapter
@@ -249,9 +248,9 @@ import com.metrolist.android.widget.PlaylistWidgetReceiver
 import com.metrolist.innertubex.utils.YouTubeUrlParser
 import com.metrolist.shared.auth.AuthManager
 import com.metrolist.shared.auth.YouTubeSessionState
-import com.metrolist.shared.constants.MiniPlayerHeight
 import com.metrolist.shared.constants.ModernMiniPlayerBottomSpacing
 import com.metrolist.shared.constants.WideNavigationRailCollapsedWidth
+import com.metrolist.shared.constants.classicMiniPlayerHeight
 import com.metrolist.shared.constants.modernMiniPlayerHeight
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.isHistoryPlaylistId
@@ -299,6 +298,7 @@ import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.musiclink.parseExternalMusicLink
 import com.metrolist.shared.playback.LocalPlayerSession
 import com.metrolist.shared.playback.PlaybackSnackbarEvents
+import com.metrolist.shared.playlist.PlaylistCollaboration
 import com.metrolist.shared.playlistimport.PlaylistImportProgressCard
 import com.metrolist.shared.playlistimport.PlaylistImportStatusManager
 import com.metrolist.shared.remoteapi.RemoteApiHost
@@ -323,14 +323,16 @@ import com.metrolist.shared.ui.components.DynamicNotificationPill
 import com.metrolist.shared.ui.components.EXPANDED_ANCHOR
 import com.metrolist.shared.ui.components.HomeTitle
 import com.metrolist.shared.ui.components.LocalDownloadedSongIds
+import com.metrolist.shared.ui.components.PlaylistCollaborationDialogs
 import com.metrolist.shared.ui.components.PlaylistSaveFeedback
 import com.metrolist.shared.ui.components.PlaylistSnackbarHost
 import com.metrolist.shared.ui.components.PopupContent
 import com.metrolist.shared.ui.components.PopupVisibility
+import com.metrolist.shared.ui.components.SendspinPairingHost
 import com.metrolist.shared.ui.components.UnavailableSongSnackbar
 import com.metrolist.shared.ui.components.lyrics.LyricsTranslationSnackbar
 import com.metrolist.shared.ui.components.rememberBottomSheetState
-import com.metrolist.shared.ui.design.expressive.components.ExpressiveMiniPlayerHeight
+import com.metrolist.shared.ui.design.expressive.components.expressiveMiniPlayerHeight
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -383,7 +385,6 @@ import com.metrolist.shared.utils.parseYouTubeStartPositionMs
 import com.metrolist.shared.utils.parseYouTubeUrl
 import com.metrolist.shared.viewmodels.PlayerViewModel
 import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
@@ -493,6 +494,7 @@ fun MetrolistApp(
         val horizontalSystemBars = WindowInsets.navigationBars.union(WindowInsets.displayCutout)
         val playerBackgroundOpaque = MaterialTheme.colorScheme.surfaceContainer.alpha == 1f
         val deviceConnectState by AndroidDeviceConnect.manager.state.collectAsState()
+        SendspinPairingHost()
         DeviceConnectPairingHost(
             state = deviceConnectState,
             onApprovePairing = AndroidDeviceConnect.manager::approvePairing,
@@ -764,6 +766,7 @@ fun MetrolistApp(
         HiddenHomeItemsSnackbar(snackbarHostState)
         UnavailableSongSnackbar(snackbarHostState)
         YouTubeSyncSnackbar(snackbarHostState)
+        PlaylistCollaborationDialogs(database)
         LyricsTranslationSnackbar(snackbarHostState, playerViewModel.lyricsTranslationFailures)
         listenTogetherManager?.let { manager ->
             ListenTogetherGlobalEvents(manager) { snackbarHostState.showSnackbar(it) }
@@ -943,11 +946,11 @@ fun MetrolistApp(
             if (useDesktopMiniPlayer) {
                 DesktopMiniPlayerHeight
             } else if (isExpressiveMiniPlayer) {
-                ExpressiveMiniPlayerHeight
+                expressiveMiniPlayerHeight()
             } else if (isModernMiniPlayer) {
                 modernMiniPlayerHeight(LocalDensity.current)
             } else {
-                MiniPlayerHeight
+                classicMiniPlayerHeight()
             }
         val miniPlayerInsets =
             calculateMiniPlayerInsets(
@@ -1283,6 +1286,9 @@ fun MetrolistApp(
                         ) {
                             pendingOpenPlayer = false
                             if (hasMedia) playerBottomSheetState.collapseSoft()
+                        }
+                        if (destination != null) {
+                            PlaylistCollaboration.offerInvite((destination as? IncomingDestination.Playlist)?.link)
                         }
                         when (destination) {
                             null -> {}
@@ -1809,9 +1815,6 @@ fun MetrolistApp(
                                                         ) {
                                                             getEntryProvider(
                                                                 navigator,
-                                                                authManager,
-                                                                context,
-                                                                coroutineScope,
                                                                 { pendingSearchQuery },
                                                                 { pendingSearchQuery = null },
                                                                 { pendingRoomCode },
@@ -2449,6 +2452,7 @@ sealed class IncomingDestination {
 
     data class Playlist(
         val id: String,
+        val link: String? = null,
     ) : IncomingDestination()
 
     data class AutoPlaylist(
@@ -2569,7 +2573,7 @@ private fun incomingUrlDestination(rawUri: String): IncomingDestination? {
         }
 
         is YouTubeUrlParser.ParsedUrl.Playlist -> {
-            return IncomingDestination.Playlist(parsed.id)
+            return IncomingDestination.Playlist(parsed.id, link = rawUri)
         }
 
         is YouTubeUrlParser.ParsedUrl.Album -> {
@@ -2655,9 +2659,6 @@ fun NavKey.isVisibleNavigationScreen(): Boolean =
 
 fun getEntryProvider(
     navigator: Navigator,
-    authManager: AuthManager,
-    context: Context,
-    scope: CoroutineScope,
     // Getters: nav3 keeps a retained entry's content across provider changes, so entries must read the current value.
     pendingSearchQuery: () -> String?,
     onSearchQueryConsumed: () -> Unit,

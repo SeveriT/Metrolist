@@ -157,7 +157,6 @@ import com.metrolist.shared.ui.screens.LibraryFilter
 import com.metrolist.shared.ui.screens.libraryAutoPlaylists
 import com.metrolist.shared.ui.screens.libraryContentText
 import com.metrolist.shared.ui.screens.rememberLibrarySearchScrollState
-import com.metrolist.shared.ui.theme.gridCellShape
 import com.metrolist.shared.ui.tv.TvTextField
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import com.metrolist.shared.utils.ShareUrls
@@ -590,11 +589,6 @@ fun LibraryScreen(
                         if (it == "uploaded") UploadNotificationState.markSeen()
                         onNavigateToAutoPlaylist?.invoke(it)
                     },
-                    onPlayAlbum = { album ->
-                        withSongs(album) { songs ->
-                            playerConnection?.playQueue(songs, queueTitle = album.title, finite = true)
-                        }
-                    },
                     searchQuery = searchQuery,
                     isSearchOpen = isSearchOpen,
                     onSearchQueryChange = {
@@ -635,7 +629,6 @@ fun LibraryScreen(
                                         Settings.shared.swipeToSong &&
                                         ((item is SongItem && !item.isUnavailable && !isGridView) || searchQuery.isNotBlank()) &&
                                         !isGuestPlaybackLocked,
-                                shape = gridCellShape(),
                                 content = content,
                             )
                         } else {
@@ -754,7 +747,9 @@ fun LibraryScreen(
                     onDismiss = { menuItem = null },
                     onPlay = {
                         if (item.isLocal) {
-                            withSongs(item) { playerConnection?.playQueue(it, queueTitle = item.title, finite = true) }
+                            withSongs(item) { songs ->
+                                playerConnection?.playQueue(songs, queueTitle = item.title, finite = true, mixingOrigin = item.id)
+                            }
                         } else {
                             playerConnection?.playPlaylist(item.id, item.title)
                         }
