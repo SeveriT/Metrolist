@@ -112,6 +112,7 @@ fun AboutScreen(
     onOpenCommunityLink: ((AboutCommunityLink) -> Unit)? = null,
     onDevtoolsUnlocked: () -> Unit = {},
     onPlayFavoriteSong: ((videoId: String) -> Unit)? = null,
+    headerIcon: (@Composable () -> Unit)? = null,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var logoClickCount by rememberSaveable { mutableIntStateOf(0) }
@@ -230,11 +231,22 @@ fun AboutScreen(
                 isDebug = isDebug,
                 colorScheme = colorScheme,
                 onLogoClick = ::handleLogoClick,
+                headerIcon = headerIcon,
             )
 
             CommunitySection(
                 text = text,
                 onOpenLink = openCommunityLink,
+            )
+
+            CollaboratorsList(
+                contributors = listOf(AboutContributors.forkOwner),
+                text = text,
+                title = text.forkOwnerSection,
+                avatarSize = 64.dp,
+                colorScheme = colorScheme,
+                onContributorClick = { selectedContributor = it },
+                onContributorLongClick = onContributorLongClick,
             )
 
             CollaboratorsList(
@@ -335,6 +347,7 @@ private fun AppHeaderCard(
     isDebug: Boolean,
     colorScheme: ColorScheme,
     onLogoClick: () -> Unit,
+    headerIcon: (@Composable () -> Unit)? = null,
 ) {
     Card(
         shape = RoundedCornerShape(28.dp),
@@ -355,12 +368,16 @@ private fun AppHeaderCard(
                 color = colorScheme.primaryContainer,
                 modifier = Modifier.size(112.dp),
             ) {
-                Image(
-                    painter = logo,
-                    contentDescription = stringResource(Res.string.app_name),
-                    colorFilter = ColorFilter.tint(colorScheme.onPrimaryContainer, BlendMode.SrcIn),
-                    modifier = Modifier.padding(12.dp),
-                )
+                if (headerIcon != null) {
+                    headerIcon()
+                } else {
+                    Image(
+                        painter = logo,
+                        contentDescription = stringResource(Res.string.app_name),
+                        colorFilter = ColorFilter.tint(colorScheme.onPrimaryContainer, BlendMode.SrcIn),
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
             }
 
             Spacer(Modifier.height(16.dp))

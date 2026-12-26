@@ -5,7 +5,16 @@
 
 package com.metrolist.android.ui.screens.settings
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import com.metrolist.android.R
+import androidx.compose.ui.res.painterResource as androidPainterResource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -18,14 +27,12 @@ import com.metrolist.android.playback.resolveIncomingPlaybackSong
 import com.metrolist.shared.discord.openDiscordUrl
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.app_name
-import com.metrolist.shared.generated.resources.logo
 import com.metrolist.shared.generated.resources.youtube_music
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.ui.screens.AboutCommunityLinkKind
 import com.metrolist.shared.ui.screens.AboutScreen
 import com.metrolist.shared.ui.settings.LocalSettingsPageHasTopBar
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -41,7 +48,9 @@ fun AndroidAboutScreen(
     val youtubeMusicLabel = stringResource(Res.string.youtube_music)
 
     AboutScreen(
-        logo = painterResource(Res.drawable.logo),
+        // Fork: the note app icon instead of the Metrolist logo (the monochrome note also draws the stripes).
+        logo = androidPainterResource(R.drawable.app_icon_note_monochrome),
+        headerIcon = { NoteAppIcon() },
         appName = stringResource(Res.string.app_name),
         version = BuildConfig.VERSION_NAME,
         isDebug = BuildConfig.DEBUG,
@@ -72,4 +81,23 @@ fun AndroidAboutScreen(
                 }
             },
     )
+}
+
+/** Fork: the note launcher icon (background + foreground layers), filling the header's rounded square. */
+@Composable
+private fun NoteAppIcon() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Image(
+            painter = androidPainterResource(R.drawable.app_icon_note_background),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        // Adaptive icon layers are 108 dp with a 72 dp visible area, so draw them 1.5x the box.
+        Image(
+            painter = androidPainterResource(R.drawable.app_icon_note_foreground),
+            contentDescription = stringResource(Res.string.app_name),
+            modifier = Modifier.requiredSize(168.dp),
+        )
+    }
 }

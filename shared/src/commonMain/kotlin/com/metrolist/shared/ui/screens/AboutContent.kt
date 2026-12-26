@@ -41,6 +41,8 @@ import com.metrolist.shared.generated.resources.credits_android_lead
 import com.metrolist.shared.generated.resources.credits_collaborators_section
 import com.metrolist.shared.generated.resources.credits_creator
 import com.metrolist.shared.generated.resources.credits_creator_section
+import com.metrolist.shared.generated.resources.credits_fork_owner
+import com.metrolist.shared.generated.resources.credits_fork_section
 import com.metrolist.shared.generated.resources.credits_desktop_developer
 import com.metrolist.shared.generated.resources.credits_desktop_lead
 import com.metrolist.shared.generated.resources.credits_leads_section
@@ -67,9 +69,11 @@ import org.jetbrains.compose.resources.stringResource as sharedStringResource
 fun rememberAboutScreenText(): AboutScreenText =
     AboutScreenText(
         title = sharedStringResource(Res.string.about),
+        forkOwnerSection = sharedStringResource(Res.string.credits_fork_section),
         creatorSection = sharedStringResource(Res.string.credits_creator_section),
         leadsSection = sharedStringResource(Res.string.credits_leads_section),
         collaborators = sharedStringResource(Res.string.credits_collaborators_section),
+        forkOwnerRole = sharedStringResource(Res.string.credits_fork_owner),
         creatorRole = sharedStringResource(Res.string.credits_creator),
         androidLeadRole = sharedStringResource(Res.string.credits_android_lead),
         desktopLeadRole = sharedStringResource(Res.string.credits_desktop_lead),
@@ -90,6 +94,7 @@ fun rememberAboutScreenText(): AboutScreenText =
     )
 
 enum class AboutContributorRole {
+    FORK_OWNER,
     CREATOR,
     ANDROID_LEAD,
     DESKTOP_LEAD,
@@ -132,6 +137,16 @@ data class AboutContributor(
 }
 
 object AboutContributors {
+    // Fork: the owner of this fork, listed above Metrolist's creator.
+    val forkOwner: AboutContributor =
+        AboutContributor(
+            name = "SeveriT",
+            role = AboutContributorRole.FORK_OWNER,
+            githubHandle = "SeveriT",
+            websiteUrl = "https://severi.net",
+            avatarShape = AboutAvatarShape.COOKIE_9_SIDED,
+        )
+
     val lead: AboutContributor =
         AboutContributor(
             name = "Mo Agamy",
@@ -250,9 +265,11 @@ val aboutLicenseLink: AboutCommunityLink =
 
 data class AboutScreenText(
     val title: String,
+    val forkOwnerSection: String,
     val creatorSection: String,
     val leadsSection: String,
     val collaborators: String,
+    val forkOwnerRole: String,
     val creatorRole: String,
     val androidLeadRole: String,
     val desktopLeadRole: String,
@@ -273,6 +290,7 @@ data class AboutScreenText(
 ) {
     fun roleLabel(role: AboutContributorRole): String =
         when (role) {
+            AboutContributorRole.FORK_OWNER -> forkOwnerRole
             AboutContributorRole.CREATOR -> creatorRole
             AboutContributorRole.ANDROID_LEAD -> androidLeadRole
             AboutContributorRole.DESKTOP_LEAD -> desktopLeadRole
@@ -330,6 +348,7 @@ fun AuthorInfoSheet(
 ) {
     val roleLabel =
         when (contributor.role) {
+            AboutContributorRole.FORK_OWNER -> sharedStringResource(Res.string.credits_fork_owner)
             AboutContributorRole.CREATOR -> sharedStringResource(Res.string.credits_creator)
             AboutContributorRole.ANDROID_LEAD -> sharedStringResource(Res.string.credits_android_lead)
             AboutContributorRole.DESKTOP_LEAD -> sharedStringResource(Res.string.credits_desktop_lead)

@@ -26,6 +26,7 @@ A personal fork of [Metrolist](https://github.com/MetrolistGroup/Metrolist), the
 - **History off icon** on the History button and in Search while that history is paused; long-press History to pause or resume
 - **Swipe on a song:** right adds to queue, left plays next
 - **Display density:** 80–120% in 5% steps
+- **About:** fork owner listed above the creator; note app icon in the header
 - In-app updater off (different signing key)
 
 ## Install
