@@ -299,11 +299,13 @@ interface SongDao {
     ): Flow<List<Song>>
 
     // Fork: play count and listening time of the given songs, counting the same plays as mostPlayedSongs
-    // (a play without a known time counts as the song's length).
+    // (a play without a known time counts as the song's length); rankTimeMs is the capped total the ranking uses.
     @Query(
         """
         SELECT e.songId, COUNT(*) AS playCount,
-               SUM(CASE WHEN e.playTimeKnown = 1 THEN e.playTime ELSE MAX(s.duration, 0) * 1000 END) AS playTimeMs
+               SUM(CASE WHEN e.playTimeKnown = 1 THEN e.playTime ELSE MAX(s.duration, 0) * 1000 END) AS playTimeMs,
+               SUM(CASE WHEN e.playTimeKnown = 1 THEN MIN(e.playTime, 300000)
+                        ELSE MIN(MAX(s.duration, 0) * 1000, 180000) END) AS rankTimeMs
         FROM event e JOIN song s ON s.id = e.songId
         WHERE e.timestamp > :fromTimeStamp AND e.timestamp <= :toTimeStamp
               AND (e.playTimeKnown = 0 OR e.playTime >= 30000)
@@ -934,4 +936,5 @@ data class TopSongPlayStats(
     val songId: String,
     val playCount: Int,
     val playTimeMs: Long,
+    val rankTimeMs: Long,
 )

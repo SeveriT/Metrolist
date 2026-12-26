@@ -7,6 +7,12 @@
 
 package com.metrolist.android.ui.component
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -56,9 +62,45 @@ fun TopBarIconButton(
     onClick: () -> Unit,
     floating: Boolean,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    if (floating) {
+    if (onLongClick != null) {
+        // Fork: the stock icon buttons have no long press, so draw a look-alike with combinedClickable.
+        val haptics = LocalHapticFeedback.current
+        val shapeModifier =
+            if (floating) {
+                Modifier
+                    .size(FloatingBarElementSize)
+                    .shadow(FloatingBarElementShadow, CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+            } else {
+                Modifier.size(48.dp)
+            }
+        Box(
+            modifier =
+                modifier
+                    .then(shapeModifier)
+                    .clip(CircleShape)
+                    .combinedClickable(
+                        role = Role.Button,
+                        onClick = onClick,
+                        onLongClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongClick()
+                        },
+                    ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (floating) {
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+                    content()
+                }
+            } else {
+                content()
+            }
+        }
+    } else if (floating) {
         FilledTonalIconButton(
             onClick = onClick,
             modifier =

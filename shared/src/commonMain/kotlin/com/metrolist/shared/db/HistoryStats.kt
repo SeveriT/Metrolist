@@ -994,6 +994,7 @@ suspend fun MusicDatabase.historySong(eventId: Long): SongItem? =
 data class TopSongStats(
     val playCount: Int,
     val playTimeMs: Long,
+    val rankTimeMs: Long,
 )
 
 /** Fork: each play counts for at most 5 minutes, so long full-album uploads don't outrank songs played often. */
@@ -1035,7 +1036,7 @@ fun MusicDatabase.mostPlayedHistorySongsWithStats(
                         }.filter { it.topPlayCount > 0 }
                         .sortedWith(compareByDescending<HistoryStatGroup> { it.rankTimeMs }.thenByDescending { it.topPlayCount })
                         .take(limit)
-                val stats = groups.associate { it.songId to TopSongStats(it.topPlayCount, it.topPlayTimeMs) }
+                val stats = groups.associate { it.songId to TopSongStats(it.topPlayCount, it.topPlayTimeMs, it.rankTimeMs) }
                 statisticsSongs(groups).map { song -> song to stats[song.id] }
             }
         }.flowOn(Dispatchers.Default)

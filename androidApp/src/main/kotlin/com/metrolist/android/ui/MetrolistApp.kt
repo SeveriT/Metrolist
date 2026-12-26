@@ -1645,6 +1645,10 @@ fun MetrolistApp(
                                                         TopBarIconButton(
                                                             floating = useFloatingTopBar,
                                                             onClick = { navigator.navigate(Screen.History) },
+                                                            // Fork: long press pauses / resumes listening history.
+                                                            onLongClick = {
+                                                                Settings.shared.pauseListenHistory = !Settings.shared.pauseListenHistory
+                                                            },
                                                             modifier =
                                                                 Modifier.tvFocusHighlight(
                                                                     CircleShape,

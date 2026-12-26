@@ -308,6 +308,7 @@
     <string name="hide_recent_searches">Piilota "viimeisimmistä hauista"</string>
     <string name="pause_search_history">Keskeytä hakuhistoria</string>
     <string name="resume_search_history">Jatka hakuhistoriaa</string>
+    <string name="top_song_average_play">ka. %1$s</string>
     <string name="clear_search_history">Tyhjennä hakuhistoria</string>
     <string name="clearing_search_history">Tyhjennetään hakuhistoriaa…</string>
     <string name="clearing_search_history_progress">Tyhjennetään hakuhistoriaa… Pyydetty Youtube Musicia poistamaan %1$d kohdetta</string>

@@ -682,6 +682,7 @@
     <!-- Translators: Imperative action label for pause search history in the settings. -->
     <string name="pause_search_history">Pause search history</string>
     <string name="resume_search_history">Resume search history</string>
+    <string name="top_song_average_play">avg %1$s</string>
     <!-- Translators: Imperative action label for clear search history in the Home and browse screens and settings. -->
     <string name="clear_search_history">Clear search history</string>
     <!-- Translators: Progress label shown while saved search queries are being cleared. -->

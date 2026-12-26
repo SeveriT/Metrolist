@@ -957,7 +957,7 @@ internal fun MobileSongCollectionScreen(
                 trackTrailingContent = { song, index ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (isTopCollection && !selection.active) {
-                            topStats[song.id]?.let { TopSongStatsLabel(it.playCount, it.playTimeMs) }
+                            topStats[song.id]?.let { TopSongStatsLabel(it.playCount, it.playTimeMs, it.rankTimeMs) }
                         }
                         if (selection.active) {
                             val occurrenceKey = displayedRows[index].second

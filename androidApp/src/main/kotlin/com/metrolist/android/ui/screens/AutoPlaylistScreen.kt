@@ -950,7 +950,7 @@ fun AutoPlaylistScreen(
                     trackTrailingContent = { song, _ ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (isTopCollection && !selection.active) {
-                                topStats[song.id]?.let { TopSongStatsLabel(it.playCount, it.playTimeMs) }
+                                topStats[song.id]?.let { TopSongStatsLabel(it.playCount, it.playTimeMs, it.rankTimeMs) }
                             }
                             if (selection.active) {
                                 Checkbox(checked = selection.isSelected(song.id), onCheckedChange = { selection.toggle(song.id) })
