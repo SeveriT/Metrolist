@@ -73,6 +73,7 @@ import com.metrolist.innertubex.extraction.TokenProvider
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.playback.playbackAudioQuality
 import com.metrolist.shared.settings.LibraryFilterType
+import com.metrolist.shared.settings.DensityScale
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.settings.defaultOpenTabRoot
 import com.metrolist.shared.state.GlobalYouTube
@@ -311,7 +312,8 @@ class MainActivity : ComponentActivity() {
                     systemDensity = systemDensity,
                     smallestDimensionDp = minOf(windowSize.width, windowSize.height).value,
                     enableLandscapeScaling = Settings.shared.enableLandscapeScaling,
-                    userDensityScale = Settings.shared.densityScaleFactor,
+                    // Fork: snap to the 80–120 % options, so an older, bigger saved value can't apply.
+                    userDensityScale = DensityScale.fromValue(Settings.shared.densityScaleFactor).value,
                     availableWidthDp = contentWidth,
                 )
             val systemViewConfiguration = LocalViewConfiguration.current

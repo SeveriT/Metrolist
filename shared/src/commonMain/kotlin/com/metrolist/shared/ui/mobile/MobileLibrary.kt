@@ -58,7 +58,9 @@ import com.metrolist.shared.db.entities.CachedAudioEntity
 import com.metrolist.shared.db.entities.KIND_CACHE
 import com.metrolist.shared.db.entities.KIND_DOWNLOAD
 import com.metrolist.shared.db.entities.toSongItem
-import com.metrolist.shared.db.mostPlayedHistorySongs
+import com.metrolist.shared.db.TopSongStats
+import com.metrolist.shared.ui.components.TopSongStatsLabel
+import com.metrolist.shared.db.mostPlayedHistorySongsWithStats
 import com.metrolist.shared.db.refreshHistoryPlaylist
 import com.metrolist.shared.db.refreshUploadedSongs
 import com.metrolist.shared.generated.resources.Res
@@ -493,6 +495,8 @@ internal fun MobileSongCollectionScreen(
             )
         }
     var loadedSongs by remember(type, localPlaylistId) { mutableStateOf<List<SongItem>>(emptyList()) }
+    // Fork: play count and listening time per Top 100 song.
+    var topStats by remember(type) { mutableStateOf<Map<String, TopSongStats>>(emptyMap()) }
     var isLoading by remember(type, localPlaylistId) { mutableStateOf(true) }
     var loadError by remember(type, localPlaylistId) { mutableStateOf(false) }
     var retryGeneration by remember(type, localPlaylistId) { mutableIntStateOf(0) }
@@ -578,11 +582,15 @@ internal fun MobileSongCollectionScreen(
                             }
 
                             "top100" -> {
+                                // Fork: fetch 300 so 100 are left after skipping blocked songs.
                                 database
-                                    .mostPlayedHistorySongs(
+                                    .mostPlayedHistorySongsWithStats(
+                                        limit = 300,
                                         sinceMs = topPeriod.fromTimestamp(Clock.System.now().toEpochMilliseconds()),
-                                    ).collect { songs ->
-                                        loadedSongs = songs
+                                    ).collect { rows ->
+                                        val top = rows.filterNot { blocked.isBlocked(it.first) }.take(100)
+                                        topStats = top.mapNotNull { (song, stats) -> stats?.let { song.id to it } }.toMap()
+                                        loadedSongs = top.map { it.first }
                                         isLoading = false
                                     }
                                 return@LaunchedEffect
@@ -948,6 +956,9 @@ internal fun MobileSongCollectionScreen(
                 },
                 trackTrailingContent = { song, index ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isTopCollection && !selection.active) {
+                            topStats[song.id]?.let { TopSongStatsLabel(it.playCount, it.playTimeMs) }
+                        }
                         if (selection.active) {
                             val occurrenceKey = displayedRows[index].second
                             Checkbox(checked = selection.isSelected(occurrenceKey), onCheckedChange = { selection.toggle(occurrenceKey) })

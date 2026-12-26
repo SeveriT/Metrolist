@@ -335,6 +335,7 @@ import com.metrolist.shared.ui.components.rememberBottomSheetState
 import com.metrolist.shared.ui.design.expressive.components.expressiveMiniPlayerHeight
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
+import com.metrolist.shared.ui.icons.HistoryOffIcon
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.listentogether.ListenTogetherGlobalEvents
 import com.metrolist.shared.ui.menu.ContentUndoHintsSnackbar
@@ -1652,7 +1653,12 @@ fun MetrolistApp(
                                                                 ),
                                                         ) {
                                                             Icon(
-                                                                MetrolistIcons.Outlined.MusicHistory,
+                                                                // Fork: history_off icon while listening history is paused.
+                                                                if (Settings.shared.pauseListenHistory) {
+                                                                    HistoryOffIcon.Outlined
+                                                                } else {
+                                                                    MetrolistIcons.Outlined.MusicHistory
+                                                                },
                                                                 contentDescription = stringResource(Res.string.menu_history),
                                                                 modifier = Modifier.size(24.dp),
                                                             )

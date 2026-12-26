@@ -274,12 +274,14 @@ interface SongDao {
     @Query(
         """
         SELECT song.*, plays.songCountListened, plays.timeListened
-        FROM (SELECT songId, COUNT(*) AS songCountListened,
-                     SUM(CASE WHEN playTimeKnown = 1 THEN playTime ELSE 0 END) AS timeListened,
-                     SUM(CASE WHEN playTimeKnown = 1 THEN MIN(playTime, 300000) ELSE 0 END) AS rankScore
-              FROM event
-              WHERE timestamp > :fromTimeStamp AND timestamp <= :toTimeStamp
-              GROUP BY songId
+        FROM (SELECT e.songId, COUNT(*) AS songCountListened,
+                     SUM(CASE WHEN e.playTimeKnown = 1 THEN e.playTime ELSE 0 END) AS timeListened,
+                     SUM(CASE WHEN e.playTimeKnown = 1 THEN MIN(e.playTime, 300000)
+                              ELSE MIN(MAX(s.duration, 0) * 1000, 180000) END) AS rankScore
+              FROM event e JOIN song s ON s.id = e.songId
+              WHERE e.timestamp > :fromTimeStamp AND e.timestamp <= :toTimeStamp
+                    AND (e.playTimeKnown = 0 OR e.playTime >= 30000)
+              GROUP BY e.songId
               ORDER BY rankScore DESC, songCountListened DESC
               LIMIT :limit OFFSET :offset) plays
         JOIN song ON song.id = plays.songId
@@ -287,13 +289,33 @@ interface SongDao {
     """,
     )
     // Fork: ranked by listening time with each play capped at 5 minutes, so long full-album uploads don't
-    // outrank songs played often. timeListened still reports the real total.
+    // outrank songs played often; plays under 30 seconds (skips) don't count. Plays without a known listening
+    // time (YouTube history) count as the song's length, also capped. timeListened is the real total.
     fun mostPlayedSongs(
         fromTimeStamp: Long,
         limit: Int = 100,
         offset: Int = 0,
         toTimeStamp: Long? = Clock.System.now().toEpochMilliseconds(),
     ): Flow<List<Song>>
+
+    // Fork: play count and listening time of the given songs, counting the same plays as mostPlayedSongs
+    // (a play without a known time counts as the song's length).
+    @Query(
+        """
+        SELECT e.songId, COUNT(*) AS playCount,
+               SUM(CASE WHEN e.playTimeKnown = 1 THEN e.playTime ELSE MAX(s.duration, 0) * 1000 END) AS playTimeMs
+        FROM event e JOIN song s ON s.id = e.songId
+        WHERE e.timestamp > :fromTimeStamp AND e.timestamp <= :toTimeStamp
+              AND (e.playTimeKnown = 0 OR e.playTime >= 30000)
+              AND e.songId IN (:songIds)
+        GROUP BY e.songId
+    """,
+    )
+    suspend fun topSongPlayStats(
+        songIds: List<String>,
+        fromTimeStamp: Long,
+        toTimeStamp: Long = Clock.System.now().toEpochMilliseconds(),
+    ): List<TopSongPlayStats>
 
     @Transaction
     @Query(
@@ -905,4 +927,11 @@ interface SongDao {
 data class WidgetSong(
     val id: String,
     val thumbnailUrl: String?,
+)
+
+/** Fork: one row of [SongDao.topSongPlayStats]. */
+data class TopSongPlayStats(
+    val songId: String,
+    val playCount: Int,
+    val playTimeMs: Long,
 )

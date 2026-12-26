@@ -119,7 +119,9 @@ import com.metrolist.shared.model.PlaylistItem
 import com.metrolist.shared.model.PlaylistSongSort
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.SortDirection
+import com.metrolist.shared.db.daos.TopSongPlayStats
 import com.metrolist.shared.model.TopPlaylistPeriod
+import com.metrolist.shared.ui.components.TopSongStatsLabel
 import com.metrolist.shared.model.defaultDirection
 import com.metrolist.shared.model.indexOfPlaylistOccurrence
 import com.metrolist.shared.model.isReordering
@@ -304,6 +306,8 @@ fun AutoPlaylistScreen(
         )
     }
     var topPeriod by remember { mutableStateOf(TopPlaylistPeriod.ALL_TIME) }
+    // Fork: play count and listening time per Top 100 song.
+    var topStats by remember { mutableStateOf<Map<String, TopSongPlayStats>>(emptyMap()) }
     var topDirection by remember { mutableStateOf(SortDirection.DESCENDING) }
     val likedReorderMode = playlistSort.isReordering(Settings.shared.playlistEditLock, currentType == "liked")
     val cachedReorderMode =
@@ -647,15 +651,21 @@ fun AutoPlaylistScreen(
 
             "top100" -> {
                 // Fork: fetch extra so blocked songs (removed below) don't leave the list short of 100.
-                songs =
+                val since = topPeriod.fromTimestamp(Clock.System.now().toEpochMilliseconds())
+                val top =
                     BlockedContent
                         .filterSongs(
                             database
                                 .dao()
-                                .mostPlayedSongs(topPeriod.fromTimestamp(Clock.System.now().toEpochMilliseconds()), limit = 300)
+                                .mostPlayedSongs(since, limit = 300)
                                 .first()
                                 .map { it.toSongItem() },
                         ).take(100)
+                topStats =
+                    runCatching { database.dao().topSongPlayStats(top.map { it.id }, since) }
+                        .getOrDefault(emptyList())
+                        .associateBy { it.songId }
+                songs = top
             }
 
             "uploaded" -> {
@@ -939,6 +949,9 @@ fun AutoPlaylistScreen(
                     },
                     trackTrailingContent = { song, _ ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (isTopCollection && !selection.active) {
+                                topStats[song.id]?.let { TopSongStatsLabel(it.playCount, it.playTimeMs) }
+                            }
                             if (selection.active) {
                                 Checkbox(checked = selection.isSelected(song.id), onCheckedChange = { selection.toggle(song.id) })
                             } else {

@@ -75,8 +75,13 @@ fun SwipeGestureHandler(
                 }
             }
         }
+    // Fork: swapped from upstream, so swipe right adds to the queue and swipe left plays next. Removing from a
+    // playlist stays on swipe left; then swipe right plays next, as upstream.
     val playNext = stringResource(Res.string.play_next)
-    val leftAction = stringResource(if (removeOnSwipeLeft) Res.string.remove_from_playlist else Res.string.add_to_queue)
+    val addToQueue = stringResource(Res.string.add_to_queue)
+    val removeFromPlaylist = stringResource(Res.string.remove_from_playlist)
+    val startLabel = if (removeOnSwipeLeft) playNext else addToQueue
+    val endLabel = if (removeOnSwipeLeft) removeFromPlaylist else playNext
 
     val currentOnSwipeLeft by rememberUpdatedState(onSwipeLeft)
     val currentOnSwipeRight by rememberUpdatedState(onSwipeRight)
@@ -93,17 +98,19 @@ fun SwipeGestureHandler(
 
     // SwipeActionBackground draws the actions, because the library cannot draw them behind the row's corners.
     val startAction =
-        remember(playNext, haptics) {
+        remember(startLabel, removeOnSwipeLeft, haptics) {
             SwipeAction(
-                onSwipe = { commit(currentOnSwipeRight, playNext) },
+                onSwipe = { commit(if (removeOnSwipeLeft) currentOnSwipeRight else currentOnSwipeLeft, startLabel) },
                 icon = {},
                 background = Color.Transparent,
             )
         }
     val endAction =
-        remember(leftAction, removeOnSwipeLeft, haptics) {
+        remember(endLabel, removeOnSwipeLeft, haptics) {
             SwipeAction(
-                onSwipe = { commit(currentOnSwipeLeft, if (removeOnSwipeLeft) null else leftAction) },
+                onSwipe = {
+                    if (removeOnSwipeLeft) commit(currentOnSwipeLeft, null) else commit(currentOnSwipeRight, endLabel)
+                },
                 icon = {},
                 background = Color.Transparent,
             )
@@ -126,11 +133,11 @@ fun SwipeGestureHandler(
             SwipeActionBackground(
                 icon =
                     when {
-                        isStartAction -> MetrolistIcons.AutoMirrored.Filled.PlaylistPlay
                         isRemoveAction -> MetrolistIcons.Outlined.Delete
+                        isStartAction == removeOnSwipeLeft -> MetrolistIcons.AutoMirrored.Filled.PlaylistPlay
                         else -> MetrolistIcons.AutoMirrored.Filled.QueueMusic
                     },
-                contentDescription = if (isStartAction) playNext else leftAction,
+                contentDescription = if (isStartAction) startLabel else endLabel,
                 alignment = if (isStartAction) Alignment.CenterStart else Alignment.CenterEnd,
                 isThresholdReached = isThresholdReached,
                 // The current song's row is primaryContainer, so no action uses that color.

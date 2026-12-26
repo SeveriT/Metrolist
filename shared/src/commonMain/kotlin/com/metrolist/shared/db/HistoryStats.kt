@@ -50,6 +50,12 @@ data class HistoryStatGroup(
     val lastEventId: Long,
     val duration: Long?,
     val measuredPlayCount: Int = 0,
+    // Fork, for the Top 100: only plays of at least 30 seconds count. Plays without a known time (YouTube history)
+    // count too, with the song's length as their time.
+    val topPlayCount: Int = 0,
+    val topPlayTimeMs: Long = 0,
+    // Fork: the same plays' listening time with each play capped at 5 minutes, used to rank the Top 100.
+    val rankTimeMs: Long = 0,
 )
 
 /** Last.fm-only rows have no local song to play or open. */
@@ -285,6 +291,11 @@ private suspend fun MusicDatabase.statGroups(
                 CASE WHEN h.eventId IS NOT NULL THEN h.duration ELSE s.duration END AS duration,
                 COUNT(*) AS playCount, SUM(CASE WHEN e.playTimeKnown THEN e.playTime ELSE 0 END) AS playTimeMs,
                 SUM(CASE WHEN e.playTimeKnown AND e.playTime > 0 THEN 1 ELSE 0 END) AS measuredPlayCount,
+                SUM(CASE WHEN NOT e.playTimeKnown OR e.playTime >= $TOP_MIN_PLAY_MS THEN 1 ELSE 0 END) AS topPlayCount,
+                SUM(CASE WHEN NOT e.playTimeKnown THEN MAX(COALESCE(CASE WHEN h.eventId IS NOT NULL THEN h.duration ELSE s.duration END, 0), 0) * 1000
+                    WHEN e.playTime >= $TOP_MIN_PLAY_MS THEN e.playTime ELSE 0 END) AS topPlayTimeMs,
+                SUM(CASE WHEN NOT e.playTimeKnown THEN MIN(MAX(COALESCE(CASE WHEN h.eventId IS NOT NULL THEN h.duration ELSE s.duration END, 0), 0) * 1000, $TOP_YOUTUBE_PLAY_CAP_MS)
+                    WHEN e.playTime >= $TOP_MIN_PLAY_MS THEN MIN(e.playTime, $TOP_PLAY_CAP_MS) ELSE 0 END) AS rankTimeMs,
                 MAX(e.id) AS lastEventId, MAX(e.timestamp) AS lastPlayedAt""",
                 sinceMs,
                 untilMs,
@@ -979,23 +990,53 @@ suspend fun MusicDatabase.historySong(eventId: Long): SongItem? =
         ?.song
         ?.toSongItem()
 
+/** Fork: how much a Top 100 song has been played in the chosen period. */
+data class TopSongStats(
+    val playCount: Int,
+    val playTimeMs: Long,
+)
+
+/** Fork: each play counts for at most 5 minutes, so long full-album uploads don't outrank songs played often. */
+private const val TOP_PLAY_CAP_MS = 300_000L
+
+/** Fork: YouTube-history plays have no measured time, so each counts as the song's length, at most 3 minutes. */
+private const val TOP_YOUTUBE_PLAY_CAP_MS = 180_000L
+
+/** Fork: plays shorter than this (skips) don't count toward the Top 100. */
+private const val TOP_MIN_PLAY_MS = 30_000L
+
 fun MusicDatabase.mostPlayedHistorySongs(
     limit: Int = 100,
     sinceMs: Long = Long.MIN_VALUE,
-): Flow<List<SongItem>> =
+): Flow<List<SongItem>> = mostPlayedHistorySongsWithStats(limit, sinceMs).map { rows -> rows.map { it.first } }
+
+/**
+ * Fork: the Top 100. Plays under 30 seconds don't count; the rest are ranked by listening time with each play
+ * capped at 5 minutes (then by play count). The stats are those plays' real count and total listening time.
+ */
+fun MusicDatabase.mostPlayedHistorySongsWithStats(
+    limit: Int = 100,
+    sinceMs: Long = Long.MIN_VALUE,
+): Flow<List<Pair<SongItem, TopSongStats?>>> =
     historyChanges()
         .map {
             withHistoryStatExclusions {
-                val songs =
+                val groups =
                     statGroups(sinceMs, Long.MAX_VALUE, true)
                         .sortedByDescending { it.lastEventId }
                         .groupBy { it.songId }
                         .values
                         .map { plays ->
-                            plays.first().copy(playCount = plays.sumOf { it.playCount }, playTimeMs = plays.sumOf { it.playTimeMs })
-                        }.sortedByDescending { it.playTimeMs }
+                            plays.first().copy(
+                                topPlayCount = plays.sumOf { it.topPlayCount },
+                                topPlayTimeMs = plays.sumOf { it.topPlayTimeMs },
+                                rankTimeMs = plays.sumOf { it.rankTimeMs },
+                            )
+                        }.filter { it.topPlayCount > 0 }
+                        .sortedWith(compareByDescending<HistoryStatGroup> { it.rankTimeMs }.thenByDescending { it.topPlayCount })
                         .take(limit)
-                statisticsSongs(songs)
+                val stats = groups.associate { it.songId to TopSongStats(it.topPlayCount, it.topPlayTimeMs) }
+                statisticsSongs(groups).map { song -> song to stats[song.id] }
             }
         }.flowOn(Dispatchers.Default)
 

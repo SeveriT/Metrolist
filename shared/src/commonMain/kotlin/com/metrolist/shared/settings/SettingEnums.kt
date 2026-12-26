@@ -6,6 +6,8 @@
 package com.metrolist.shared.settings
 
 import kotlinx.serialization.Serializable
+import kotlin.math.roundToInt
+import kotlin.math.abs
 
 enum class ThemeMode {
     LIGHT,
@@ -188,23 +190,27 @@ enum class MiniPlayerType {
     EXPRESSIVE,
 }
 
+// Fork: 80–120 % in 5 % steps; upstream's 55–200 % options were far too big.
 enum class DensityScale(
     val value: Float,
 ) {
-    MASSIVE(2.00f),
-    HUGE(1.75f),
-    EXTRA_LARGE(1.50f),
-    LARGE(1.25f),
-    SLIGHTLY_LARGE(1.15f),
+    P120(1.20f),
+    P115(1.15f),
+    P110(1.10f),
+    P105(1.05f),
     NATIVE(1f),
-    SLIGHTLY_COMPACT(0.85f),
-    COMPACT(0.75f),
-    VERY_COMPACT(0.65f),
-    ULTRA_COMPACT(0.55f),
+    P95(0.95f),
+    P90(0.90f),
+    P85(0.85f),
+    P80(0.80f),
     ;
 
+    val percent: Int get() = (value * 100).roundToInt()
+
     companion object {
-        fun fromValue(value: Float): DensityScale = entries.find { it.value == value } ?: NATIVE
+        /** The closest option, so a value saved before (like 200 %) lands on the nearest one (120 %). */
+        fun fromValue(value: Float): DensityScale =
+            if (!value.isFinite() || value <= 0f) NATIVE else entries.minBy { abs(it.value - value) }
     }
 }
 

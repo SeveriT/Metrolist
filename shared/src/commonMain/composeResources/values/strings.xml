@@ -681,6 +681,7 @@
     <string name="hide_recent_searches">Hide “From recent searches”</string>
     <!-- Translators: Imperative action label for pause search history in the settings. -->
     <string name="pause_search_history">Pause search history</string>
+    <string name="resume_search_history">Resume search history</string>
     <!-- Translators: Imperative action label for clear search history in the Home and browse screens and settings. -->
     <string name="clear_search_history">Clear search history</string>
     <!-- Translators: Progress label shown while saved search queries are being cleared. -->
@@ -1213,7 +1214,7 @@
     <!-- Translators: Option or section label for swipe song gesture in the Appearance settings. -->
     <string name="appearance_swipe_song_gesture">Swipe song gesture</string>
     <!-- Translators: Supporting text beneath the swipe song gesture option in the Appearance settings. -->
-    <string name="appearance_swipe_song_gesture_description">Swipe left on a song to add it to the queue, or right to play it next</string>
+    <string name="appearance_swipe_song_gesture_description">Swipe right on a song to add it to the queue, or left to play it next</string>
     <!-- Translators: Option or section label for swipe song gesture playlists in the Appearance settings. -->
     <string name="appearance_swipe_song_gesture_playlists">Swipe song gesture in playlists</string>
     <!-- Translators: Supporting text beneath the swipe song gesture playlists option in the Appearance settings. -->

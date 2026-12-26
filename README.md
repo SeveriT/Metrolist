@@ -22,7 +22,10 @@ A personal fork of [Metrolist](https://github.com/MetrolistGroup/Metrolist), the
 - **Pinned playlists and albums:** pin them to the top of Library, long-press to reorder
 - **Spotify-style explicit badge**
 - **New releases for you:** weekly playlist from your top artists, every Friday (Settings → Auto playlists)
-- **Top 100:** each play counts up to 5 minutes, so long album videos don't top the list
+- **Top 100:** ranked by listening time, each play capped at 5 minutes (YouTube-history plays at 3); plays under 30 s skipped; play count and time per song
+- **History off icon** on the History button and in Search while that history is paused
+- **Swipe on a song:** right adds to queue, left plays next
+- **Display density:** 80–120% in 5% steps
 - In-app updater off (different signing key)
 
 ## Install

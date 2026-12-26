@@ -307,6 +307,7 @@
     <string name="search_history">Hakuhistoria</string>
     <string name="hide_recent_searches">Piilota "viimeisimmistä hauista"</string>
     <string name="pause_search_history">Keskeytä hakuhistoria</string>
+    <string name="resume_search_history">Jatka hakuhistoriaa</string>
     <string name="clear_search_history">Tyhjennä hakuhistoria</string>
     <string name="clearing_search_history">Tyhjennetään hakuhistoriaa…</string>
     <string name="clearing_search_history_progress">Tyhjennetään hakuhistoriaa… Pyydetty Youtube Musicia poistamaan %1$d kohdetta</string>
@@ -513,7 +514,7 @@
     <string name="appearance_floating_top_bar">Leijuva yläpalkki</string>
     <string name="appearance_floating_top_bar_description">Näytä yläpalkki erillisinä leijuvina nappeina näytön yläosaan kiinnitetyn palkin sijaan.</string>
     <string name="appearance_swipe_song_gesture">Kappaleiden pyyhkäisyeleet</string>
-    <string name="appearance_swipe_song_gesture_description">Vedä kappale vasemmalle siirtääksesi sen jonoon tai oikealle toistaaksesi sen seuraavaksi</string>
+    <string name="appearance_swipe_song_gesture_description">Vedä kappale oikealle siirtääksesi sen jonoon tai vasemmalle toistaaksesi sen seuraavaksi</string>
     <string name="appearance_swipe_song_gesture_playlists">Kappaleiden pyyhkäisyeleet soittolistoissa</string>
     <string name="appearance_swipe_song_gesture_playlists_description">Pyyhkäise kappaletta poistaaksesi sen soittolistasta</string>
     <string name="appearance_swipe_song_gesture_queue">Kappaleiden pyyhkäisyeleet jonossa</string>

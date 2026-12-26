@@ -7,6 +7,10 @@
 
 package com.metrolist.shared.ui.screens
 
+import androidx.compose.material3.LocalContentColor
+import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.ui.icons.HistoryOffIcon
+import com.metrolist.shared.generated.resources.resume_search_history
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -344,17 +348,22 @@ fun SearchBar(
                                 IconButton(onClick = onClear, modifier = Modifier.size(48.dp), shapes = IconButtonDefaults.shapes()) {
                                     Icon(imageVector = MetrolistIcons.Default.Clear, contentDescription = clearLabel)
                                 }
-                            } else if (onMicrophoneClick != null) {
-                                IconButton(
-                                    onClick = onMicrophoneClick,
-                                    modifier = Modifier.size(48.dp),
-                                    shapes = IconButtonDefaults.shapes(),
-                                ) {
-                                    Icon(
-                                        imageVector = MetrolistIcons.Rounded.Mic,
-                                        contentDescription = microphoneContentDescription,
-                                        modifier = Modifier.size(24.dp),
-                                    )
+                            } else {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    SearchHistoryOffButton(buttonSize = 48.dp, iconSize = 24.dp)
+                                    if (onMicrophoneClick != null) {
+                                        IconButton(
+                                            onClick = onMicrophoneClick,
+                                            modifier = Modifier.size(48.dp),
+                                            shapes = IconButtonDefaults.shapes(),
+                                        ) {
+                                            Icon(
+                                                imageVector = MetrolistIcons.Rounded.Mic,
+                                                contentDescription = microphoneContentDescription,
+                                                modifier = Modifier.size(24.dp),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         },
@@ -492,7 +501,15 @@ fun SearchBar(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                    } else if (onMicrophoneClick != null) {
+                    } else {
+                        SearchHistoryOffButton(
+                            buttonSize = barHeight,
+                            iconSize = iconSize,
+                            modifier = Modifier.tvFocusHighlight(CircleShape, scale = 1f),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (query.isEmpty() && onMicrophoneClick != null) {
                         IconButton(
                             onClick = onMicrophoneClick,
                             modifier = Modifier.size(barHeight).tvFocusHighlight(CircleShape, scale = 1f),
@@ -563,5 +580,28 @@ fun SearchBar(
                 }
             }
         }
+    }
+}
+
+/** Fork: history_off button next to voice search, shown only while search history is paused; tap resumes it. */
+@Composable
+private fun SearchHistoryOffButton(
+    buttonSize: Dp,
+    iconSize: Dp,
+    modifier: Modifier = Modifier,
+    tint: Color = LocalContentColor.current,
+) {
+    if (!Settings.shared.pauseSearchHistory) return
+    IconButton(
+        onClick = { Settings.shared.pauseSearchHistory = false },
+        modifier = modifier.size(buttonSize),
+        shapes = IconButtonDefaults.shapes(),
+    ) {
+        Icon(
+            imageVector = HistoryOffIcon.Outlined,
+            contentDescription = stringResource(Res.string.resume_search_history),
+            modifier = Modifier.size(iconSize),
+            tint = tint,
+        )
     }
 }

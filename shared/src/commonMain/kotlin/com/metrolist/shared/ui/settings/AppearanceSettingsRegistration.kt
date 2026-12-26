@@ -208,20 +208,7 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                 DensityScale.entries.map { scale ->
                     SettingsChoice(
                         scale.name,
-                        stringResource(
-                            when (scale) {
-                                DensityScale.MASSIVE -> Res.string.density_massive
-                                DensityScale.HUGE -> Res.string.density_huge
-                                DensityScale.EXTRA_LARGE -> Res.string.density_extra_large
-                                DensityScale.LARGE -> Res.string.density_large
-                                DensityScale.SLIGHTLY_LARGE -> Res.string.density_slightly_large
-                                DensityScale.NATIVE -> Res.string.density_native
-                                DensityScale.SLIGHTLY_COMPACT -> Res.string.density_slightly_compact
-                                DensityScale.COMPACT -> Res.string.density_compact
-                                DensityScale.VERY_COMPACT -> Res.string.density_very_compact
-                                DensityScale.ULTRA_COMPACT -> Res.string.density_ultra_compact
-                            },
-                        ),
+                        if (scale == DensityScale.NATIVE) stringResource(Res.string.density_native) else "${scale.percent}%",
                     )
                 }
             val selectedDensity = DensityScale.fromValue(settings.densityScaleFactor)
