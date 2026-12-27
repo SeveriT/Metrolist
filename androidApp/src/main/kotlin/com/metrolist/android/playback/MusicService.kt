@@ -732,6 +732,7 @@ class MusicService :
             ExoPlaybackPlayer(
                 this,
                 onPlaybackCommand = ::onPlaybackCommand,
+                onAudioFocusLost = pauseOnMute::cancelResume,
                 isVideoTransitionPending = { ::videoMode.isInitialized && videoMode.isVideoModeResolving.value },
                 isCasting = { castManager.state.value.isConnected },
                 sabrPlaybackCache = audioCacheManager.sabrPlaybackCache,
@@ -868,6 +869,7 @@ class MusicService :
                 repeatMode = _repeatMode,
                 shuffleModeEnabled = _shuffleModeEnabled,
                 fetchPlaybackResource = { song, wantVideo -> fetchPlaybackResource(song, wantVideo).resource },
+                skipsFailedSongs = { skipsFailedSongs(wantsPlayback = true) },
                 isCasting = { castManager.state.value.status != CastConnectionStatus.DISCONNECTED },
                 onSave = ::savePlaybackState,
                 onQueueCleared = ::clearPersistedPlaybackState,
@@ -1153,6 +1155,32 @@ class MusicService :
             resume = { if (ownsLocalPlayback()) player.resume() },
         )
     }
+
+    /** Lets the volume keys end a pause caused by muting, and drops that pause once raising the volume must not resume. */
+    private suspend fun awaitVolumeRestored(): Unit =
+        coroutineScope {
+            launch {
+                // The speaker has its own volume, so unplugging muted headphones looks like the volume was raised.
+                audioBecomingNoisy(this@MusicService).first()
+                pauseOnMute.cancelResume()
+            }
+            launch {
+                combine(
+                    castManager.state.map { it.isConnected },
+                    AndroidDeviceConnect.manager.remote.state
+                        .map { AndroidDeviceConnect.manager.remote.isFollowing },
+                    AndroidListenTogetherManager.isGuestPlaybackLockedFlow,
+                ) { casting, following, guest -> casting || following || guest }.first { it }
+                pauseOnMute.cancelResume()
+            }
+            try {
+                keepVolumeKeysActive()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: RuntimeException) {
+                Timber.w(error, "Volume keys stay inactive with the screen off")
+            }
+        }
 
     private fun castNetworkAddresses(): List<InetAddress> {
         val connectivityManager = getSystemService(ConnectivityManager::class.java)
@@ -1593,7 +1621,14 @@ class MusicService :
         serviceScope.launch {
             snapshotFlow { Settings.shared.pauseOnMute }.collectLatest { enabled ->
                 pauseOnMute.reset()
-                if (enabled) observeDeviceMute()
+                if (enabled) {
+                    coroutineScope {
+                        launch { observeDeviceMute() }
+                        launch {
+                            pauseOnMute.isPausedByMute.collectLatest { paused -> if (paused) awaitVolumeRestored() }
+                        }
+                    }
+                }
             }
         }
         serviceScope.launch {
@@ -2053,10 +2088,13 @@ class MusicService :
         (media3Player as? MediaSessionPlayer)?.setTerminalError(PlaybackException(message, error, code, extras))
     }
 
-    private fun skipsFailedSongs(networkConnected: Boolean = PlaybackNetworkStateStore.current.connected): Boolean =
+    private fun skipsFailedSongs(
+        networkConnected: Boolean = PlaybackNetworkStateStore.current.connected,
+        wantsPlayback: Boolean = player.wantsPlayback,
+    ): Boolean =
         shouldSkipAfterPlaybackFailure(
             autoSkipNextOnError = Settings.shared.autoSkipNextOnError,
-            wantsPlayback = player.wantsPlayback,
+            wantsPlayback = wantsPlayback,
             networkConnected = networkConnected,
             repeatOne = repeatMode.value == Player.REPEAT_MODE_ONE,
             stopsAfterCurrentSong = sleepTimerController.isStopAfterCurrentSong,
@@ -2065,30 +2103,39 @@ class MusicService :
     private fun canSkipFailedTrack(): Boolean {
         val remote = AndroidDeviceConnect.manager.remote
         if (AndroidListenTogetherManager.isGuestPlaybackLocked || remote.isFollowing) return false
-        // A song the last skip did not start was chosen by the user or reached by finishing another one. A Device Connect
-        // session starts the next song later, so its request cannot be told apart there.
-        val startsNewRun = !remote.isActive && player.latestQueuePlaybackRequestId != failureSkipRequestId
-        return startsNewRun || consecutiveFailureSkips < MAX_CONSECUTIVE_FAILURE_SKIPS
+        if (remote.isActive) return remote.canSkipFailedTrack
+        // A song the last skip did not start was chosen by the user or reached by finishing another one.
+        return player.latestQueuePlaybackRequestId != failureSkipRequestId || consecutiveFailureSkips < MAX_CONSECUTIVE_FAILURE_SKIPS
     }
 
     private fun hasSongAfterCurrent(): Boolean =
         player.currentMediaItemIndex.value < player.songQueue.value.lastIndex || Settings.shared.autoLoadMore ||
             queueCoordinator.playlistPage?.hasMore == true || repeatMode.value == Player.REPEAT_MODE_ALL
 
-    private suspend fun skipFailedTrackOrStop(error: Throwable?) {
-        if (!canSkipFailedTrack()) {
+    private suspend fun skipFailedTrackOrStop(
+        error: Throwable?,
+        skips: Boolean = skipsFailedSongs(),
+    ) {
+        val remote = AndroidDeviceConnect.manager.remote
+        if (remote.isActive && !remote.isFollowing) {
+            // The session owns the queue, so it decides what follows and tells the controllers.
+            remote.playbackFailed { skips }
+            syncPlayback.onTargetTrackFailed()
+            player.pause()
+            return
+        }
+        if (!skips || !canSkipFailedTrack()) {
             publishTerminalPlaybackError(error)
             return
         }
-        val inSession = AndroidDeviceConnect.manager.remote.isActive
         val requestId = player.latestQueuePlaybackRequestId
         val playbackInstanceId = player.currentPlaybackInstanceId
-        if (!inSession && requestId != failureSkipRequestId) consecutiveFailureSkips = 0
+        if (requestId != failureSkipRequestId) consecutiveFailureSkips = 0
         consecutiveFailureSkips++
         // A terminal error would idle the session while the next track plays and drop its notification.
         advanceQueueAfterCurrent()
         failureSkipRequestId = player.latestQueuePlaybackRequestId
-        if (!inSession && failureSkipRequestId == requestId && player.currentPlaybackInstanceId == playbackInstanceId) {
+        if (failureSkipRequestId == requestId && player.currentPlaybackInstanceId == playbackInstanceId) {
             // The queue has no other song to move to.
             publishTerminalPlaybackError(error)
         }
@@ -2206,11 +2253,7 @@ class MusicService :
                 )
             }
             player.finishInterruptedPlayback(failedPlaybackInstanceId, failure.playbackPositionMs)
-            if (skipsFailedSongs(networkConnected = connected || corruptSavedAudio)) {
-                skipFailedTrackOrStop(failure.cause)
-            } else {
-                publishTerminalPlaybackError(failure.cause)
-            }
+            skipFailedTrackOrStop(failure.cause, skipsFailedSongs(networkConnected = connected || corruptSavedAudio))
             return
         }
 
@@ -2489,11 +2532,7 @@ class MusicService :
             )
             player.finishInterruptedPlayback(failedPlaybackInstanceId, player.getRealtimePositionMs())
             streamRecoveryBudget = null
-            if (skipsFailedSongs()) {
-                skipFailedTrackOrStop(lastFailure)
-            } else {
-                publishTerminalPlaybackError(lastFailure)
-            }
+            skipFailedTrackOrStop(lastFailure)
         }
     }
 
@@ -3009,11 +3048,7 @@ class MusicService :
             showPlaybackErrorToast(
                 errorReason ?: getString(Res.string.playback_unable_to_play_queued_track),
             )
-            if (skipsFailedSongs()) {
-                skipFailedTrackOrStop(playbackFailure)
-            } else {
-                publishTerminalPlaybackError(playbackFailure)
-            }
+            skipFailedTrackOrStop(playbackFailure)
             return false
         }
 
