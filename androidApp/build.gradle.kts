@@ -269,8 +269,10 @@ composeCompiler {
 }
 
 val sentryAuthToken = providers.environmentVariable("SENTRY_AUTH_TOKEN").filter(String::isNotBlank)
+// Without a DSN the app never reports, so its symbols are useless to Sentry.
+val uploadSentryFiles = sentryAuthToken.isPresent && providers.environmentVariable("SENTRY_DSN").orNull?.isNotBlank() == true
 val appVersion = providers.gradleProperty("appVersion").get()
-// Match isCrashReportingAvailable. Nightlies never initialize Sentry.
+// Match the version check in isCrashReportingAvailable. Nightlies never initialize Sentry.
 val includeCrashReporting = '+' !in appVersion
 val bundledLanguageXmlFactory =
     XMLInputFactory.newInstance().apply {
@@ -323,11 +325,11 @@ sentry {
     // The plugin starts telemetry for the whole build when it configures standardRelease.
     telemetry.set(gradle.startParameter.taskNames.none { it.contains("foss", ignoreCase = true) })
     includeProguardMapping.set(true)
-    includeSourceContext.set(sentryAuthToken.isPresent)
-    autoUploadSourceContext.set(sentryAuthToken.isPresent)
-    autoUploadProguardMapping.set(sentryAuthToken.isPresent)
-    uploadNativeSymbols.set(sentryAuthToken.isPresent)
-    autoUploadNativeSymbols.set(sentryAuthToken.isPresent)
+    includeSourceContext.set(uploadSentryFiles)
+    autoUploadSourceContext.set(uploadSentryFiles)
+    autoUploadProguardMapping.set(uploadSentryFiles)
+    uploadNativeSymbols.set(uploadSentryFiles)
+    autoUploadNativeSymbols.set(uploadSentryFiles)
     additionalSourceDirsForSourceContext.set(
         setOf(
             rootProject.file("shared/src/commonMain/kotlin").absolutePath,
@@ -377,7 +379,8 @@ android {
 
         buildConfigField("Long", "DISCORD_APP_ID", "1447278780795064401L")
         // Fork: off, so the app never offers upstream APKs (signed with another key) as updates.
-        buildConfigField("Boolean", "UPDATER_ENABLED", "false")
+        // The primitive type makes this a compile-time constant, so the code it guards is dropped.
+        buildConfigField("boolean", "UPDATER_ENABLED", "false")
         buildConfigField("String", "BUNDLED_LANGUAGE_TAGS", "\"${bundledLanguageTags.joinToString(",")}\"")
     }
 
@@ -391,7 +394,7 @@ android {
         // The free build ships without Sentry, the in-app updater or install permissions.
         create("foss") {
             dimension = "store"
-            buildConfigField("Boolean", "UPDATER_ENABLED", "false")
+            buildConfigField("boolean", "UPDATER_ENABLED", "false")
         }
     }
 
@@ -424,6 +427,8 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            // The embedded git revision would make a rebuild from any other commit, even a store text fix, differ.
+            vcsInfo.include = false
             ndk.debugSymbolLevel = "FULL"
             manifestPlaceholders["appLabel"] = "@string/app_name"
             proguardFiles(
@@ -601,8 +606,8 @@ dependencies {
     implementation(libs.androidx.exifinterface)
     implementation(libs.lifecycle.process)
     implementation(libs.androidx.work.runtime)
-    implementation(libs.shizuku.api)
-    implementation(libs.shizuku.provider)
+    "standardImplementation"(libs.shizuku.api)
+    "standardImplementation"(libs.shizuku.provider)
     implementation(libs.material3)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.navigation3.runtime)
