@@ -648,7 +648,7 @@ fun PlaylistScreen(
                         ),
                     ).songs
                 }
-            if (queue.isNotEmpty()) playerConnection?.smartShuffleQueue(queue.fromPlaylist(playlistId), title)
+            if (queue.isNotEmpty()) playerConnection?.smartShuffleQueue(queue.fromPlaylist(queuePlaylist), title)
         }
     }
 
