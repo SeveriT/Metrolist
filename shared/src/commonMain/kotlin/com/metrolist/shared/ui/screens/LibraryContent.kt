@@ -161,6 +161,7 @@ import com.metrolist.shared.ui.navigation.blockInput
 import com.metrolist.shared.ui.navigation.widthBreakpoint
 import com.metrolist.shared.ui.player.staticConnectedLeadingButtonShapes
 import com.metrolist.shared.ui.player.staticConnectedTrailingButtonShapes
+import com.metrolist.shared.ui.theme.slideMotion
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import com.metrolist.shared.ui.utils.DragScrollableGrid
 import com.metrolist.shared.ui.utils.desktopArrowScroll
@@ -607,6 +608,7 @@ fun LibraryContent(
                     val reorderScrollConnection =
                         remember(reorderState) { LibraryReorderScrollConnection { reorderState.isAnyItemDragging } }
                     DragScrollableGrid(
+                        desktopScrollbar = true,
                         columns = layout.columns,
                         state = scrollState,
                         modifier =
@@ -684,7 +686,7 @@ fun LibraryContent(
                             span = { GridItemSpan(if (isGridView) 1 else maxLineSpan) },
                         ) { index ->
                             val playlist = searchedAutoPlaylists[index]
-                            Box(Modifier.animateItem()) {
+                            Box(Modifier.animateItem(placementSpec = slideMotion())) {
                                 itemContainer(
                                     HiddenLibraryItem(
                                         HiddenLibraryItemType.AUTO,

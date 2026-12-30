@@ -35,6 +35,23 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.time.Instant
 
+/** A Statistics row. Every list ranks through [rankedByPlays] or [rankedByListeningTime], so equal rows keep one order everywhere. */
+interface RankedHistoryStat {
+    val playCount: Int
+    val playTimeMs: Long
+    val lastPlayedAt: Long
+    val rankingKey: String
+}
+
+// Synced YouTube plays can share a timestamp, so only the key makes the order total.
+private val BY_LAST_PLAYED = compareByDescending<RankedHistoryStat> { it.lastPlayedAt }.thenBy { it.rankingKey }
+
+internal fun <T : RankedHistoryStat> List<T>.rankedByPlays(): List<T> =
+    sortedWith(compareByDescending<T> { it.playCount }.thenByDescending { it.playTimeMs }.then(BY_LAST_PLAYED))
+
+internal fun <T : RankedHistoryStat> List<T>.rankedByListeningTime(): List<T> =
+    sortedWith(compareByDescending<T> { it.playTimeMs }.thenByDescending { it.playCount }.then(BY_LAST_PLAYED))
+
 data class HistoryStatGroup(
     val songId: String,
     val title: String,
@@ -44,9 +61,9 @@ data class HistoryStatGroup(
     val albumId: String?,
     val thumbnailUrl: String?,
     val hasSnapshot: Boolean,
-    val playCount: Int,
-    val playTimeMs: Long,
-    val lastPlayedAt: Long,
+    override val playCount: Int,
+    override val playTimeMs: Long,
+    override val lastPlayedAt: Long,
     val lastEventId: Long,
     val duration: Long?,
     val measuredPlayCount: Int = 0,
@@ -56,7 +73,9 @@ data class HistoryStatGroup(
     val topPlayTimeMs: Long = 0,
     // Fork: the same plays' listening time with each play capped at 5 minutes, used to rank the Top 100.
     val rankTimeMs: Long = 0,
-)
+) : RankedHistoryStat {
+    override val rankingKey: String get() = songId
+}
 
 /** Last.fm-only rows have no local song to play or open. */
 val HistoryStatGroup.isPlayable: Boolean get() = !songId.startsWith("lastfm:")
@@ -86,21 +105,27 @@ data class HistorySession(
 
 data class HistoryArtistStatistic(
     val name: String,
-    val playCount: Int,
-    val playTimeMs: Long,
+    override val playCount: Int,
+    override val playTimeMs: Long,
     val thumbnailUrl: String?,
     val id: String? = null,
-)
+    override val lastPlayedAt: Long,
+) : RankedHistoryStat {
+    override val rankingKey: String get() = id ?: name
+}
 
 data class HistoryAlbumStatistic(
     val name: String,
     val artists: String,
     val thumbnailUrl: String?,
-    val playCount: Int,
-    val playTimeMs: Long,
+    override val playCount: Int,
+    override val playTimeMs: Long,
     val id: String? = null,
     val artistNames: List<String> = emptyList(),
-)
+    override val lastPlayedAt: Long,
+) : RankedHistoryStat {
+    override val rankingKey: String get() = id ?: "$name\n$artists"
+}
 
 private const val HISTORY_LOCAL_DAY = "strftime('%Y-%m-%d', e.timestamp / 1000, 'unixepoch', 'localtime')"
 
@@ -312,12 +337,12 @@ private suspend fun MusicDatabase.statGroups(
                 untilMs,
                 catalogArtistIds,
                 if (songsOnly) {
-                    "GROUP BY e.songId ORDER BY playCount DESC, lastPlayedAt DESC"
+                    "GROUP BY e.songId ORDER BY playCount DESC, playTimeMs DESC, lastPlayedAt DESC, e.songId"
                 } else {
                     "GROUP BY e.songId, h.title, h.artists, h.artistNamesJson, h.album, h.albumId, h.thumbnailUrl, h.duration, " +
                         "(h.eventId IS NOT NULL)" +
                         (if (groupByDay) ", strftime('%Y-%m-%d', e.timestamp / 1000, 'unixepoch', 'localtime')" else "") +
-                        " ORDER BY lastPlayedAt DESC"
+                        " ORDER BY lastPlayedAt DESC, lastEventId DESC"
                 },
                 // Statistics and Wrapped share one play count, so a local play and its synced YouTube copy count once.
                 mergeSourcesByDay = true,
@@ -346,7 +371,7 @@ suspend fun MusicDatabase.historyArtistStatistics(
 ): List<HistoryArtistStatistic> =
     withHistoryStatExclusions(sinceMs, untilMs) {
         val groups = statGroups(sinceMs, untilMs, catalogArtistIds)
-        artistStatistics(groups, artistMetadata(groups))
+        artistStatistics(groups, artistMetadata(groups)).rankedByPlays()
     }
 
 private suspend fun MusicDatabase.artistMetadata(groups: List<HistoryStatGroup>): List<HistoryArtistCredit> =
@@ -386,8 +411,9 @@ private fun artistStatistics(
                 plays.sumOf { it.second.playTimeMs },
                 plays.firstNotNullOfOrNull { it.first.thumbnailUrl } ?: plays.first().second.thumbnailUrl,
                 id.takeUnless { it.startsWith("history-artist:") || it.startsWith("LA") },
+                lastPlayedAt = plays.maxOf { it.second.lastPlayedAt },
             )
-        }.sortedByDescending { it.playCount }
+        }
 }
 
 private fun albumStatistics(
@@ -420,8 +446,9 @@ private fun albumStatistics(
                 // Foreign backups can carry release IDs that aren't YouTube browse IDs.
                 id = latest.albumId?.takeIf { it.isAlbumBrowseId() || it.startsWith("FEmusic_library_privately_owned_release") },
                 artistNames = latest.names(credits),
+                lastPlayedAt = plays.maxOf { it.lastPlayedAt },
             )
-        }.sortedByDescending { it.playCount }
+        }
 }
 
 // YouTube's date groups and legacy imports without measured playback do not establish an hour or a day.
@@ -658,6 +685,10 @@ private suspend fun MusicDatabase.statisticsSnapshot(
                             ?.let { listOf(it.copy(songId = group.songId, name = group.artists)) }
                             .orEmpty()
                     }
+
+            // Wrapped ranks by listening time, so plays without measured playback (YouTube history, imports) cannot outrank real listening.
+            fun <T : RankedHistoryStat> List<T>.ranked() = if (wrapped) rankedByListeningTime() else rankedByPlays()
+
             val songs =
                 groups
                     .groupBy { it.songId }
@@ -669,15 +700,13 @@ private suspend fun MusicDatabase.statisticsSnapshot(
                             playTimeMs = plays.sumOf { it.playTimeMs },
                             measuredPlayCount = plays.sumOf { it.measuredPlayCount },
                         )
-                    }.sortedWith(compareByDescending<HistoryStatGroup> { it.playCount }.thenByDescending { it.lastPlayedAt })
-                    .let { ranked -> if (wrapped) ranked.sortedByDescending { it.playTimeMs } else ranked }
-            val artists = artistStatistics(groups, metadata)
-            val albums = albumStatistics(groups, metadata.groupBy({ it.songId }, { it.name }), catalogArtistIds)
-            // Wrapped ranks by listening time, so plays without measured playback (YouTube history, imports) cannot outrank real listening.
+                    }.ranked()
+            val artists = artistStatistics(groups, metadata).ranked()
+            val albums = albumStatistics(groups, metadata.groupBy({ it.songId }, { it.name }), catalogArtistIds).ranked()
             HistoryStatisticsSnapshot(
                 songs,
-                if (wrapped) artists.sortedByDescending { it.playTimeMs } else artists,
-                if (wrapped) albums.sortedByDescending { it.playTimeMs } else albums,
+                artists,
+                albums,
                 HistoryTotals(groups.sumOf { it.playCount }, groups.sumOf { it.playTimeMs }),
                 if (wrapped) {
                     wrappedDays(sinceMs, untilMs, catalogArtistIds, merged.includedPlays)
@@ -951,6 +980,18 @@ fun MusicDatabase.collectionPlayCounts(songIds: List<String>? = null): Flow<Map<
         }.distinctUntilChanged()
         .flowOn(Dispatchers.Default)
 
+/** Merges each song's groups, keeping the first group's metadata. */
+private fun List<HistoryStatGroup>.songsByListeningTime(): List<HistoryStatGroup> =
+    groupBy { it.songId }
+        .values
+        .map { plays ->
+            plays.first().copy(
+                playCount = plays.sumOf { it.playCount },
+                playTimeMs = plays.sumOf { it.playTimeMs },
+                lastPlayedAt = plays.maxOf { it.lastPlayedAt },
+            )
+        }.rankedByListeningTime()
+
 suspend fun MusicDatabase.mobileHistoryStatisticsSnapshot(
     sinceMs: Long,
     untilMs: Long,
@@ -960,14 +1001,8 @@ suspend fun MusicDatabase.mobileHistoryStatisticsSnapshot(
             val groups = statGroups(sinceMs, untilMs, true).sortedByDescending { it.lastEventId }
             val metadata = artistMetadata(groups).groupBy { it.songId }
 
-            val songs =
-                groups
-                    .groupBy { it.songId }
-                    .values
-                    .map { plays ->
-                        plays.first().copy(playCount = plays.sumOf { it.playCount }, playTimeMs = plays.sumOf { it.playTimeMs })
-                    }.sortedByDescending { it.playTimeMs }
-            val artists = artistStatistics(groups, metadata.values.flatten()).sortedByDescending { it.playTimeMs }
+            val songs = groups.songsByListeningTime()
+            val artists = artistStatistics(groups, metadata.values.flatten()).rankedByListeningTime()
             val albums =
                 groups
                     .filter { it.albumId != null || !it.album.isNullOrBlank() }
@@ -991,9 +1026,10 @@ suspend fun MusicDatabase.mobileHistoryStatisticsSnapshot(
                                 plays.sumOf { it.playTimeMs },
                                 latest.albumId,
                                 artistNames = plays.flatMap { it.credits(metadata) }.distinctBy { it.id }.map { it.name },
+                                lastPlayedAt = plays.maxOf { it.lastPlayedAt },
                             )
                         }
-                    }.sortedByDescending { it.playTimeMs }
+                    }.rankedByListeningTime()
             HistoryStatisticsSnapshot(
                 songs,
                 artists,
@@ -1064,9 +1100,14 @@ fun MusicDatabase.mostPlayedHistorySongsWithStats(
                                 topPlayCount = plays.sumOf { it.topPlayCount },
                                 topPlayTimeMs = plays.sumOf { it.topPlayTimeMs },
                                 rankTimeMs = plays.sumOf { it.rankTimeMs },
+                                lastPlayedAt = plays.maxOf { it.lastPlayedAt },
                             )
                         }.filter { it.topPlayCount > 0 }
-                        .sortedWith(compareByDescending<HistoryStatGroup> { it.rankTimeMs }.thenByDescending { it.topPlayCount })
+                        .sortedWith(
+                            compareByDescending<HistoryStatGroup> { it.rankTimeMs }
+                                .thenByDescending { it.topPlayCount }
+                                .then(BY_LAST_PLAYED),
+                        )
                         .take(limit)
                 val stats = groups.associate { it.songId to TopSongStats(it.topPlayCount, it.topPlayTimeMs, it.rankTimeMs) }
                 statisticsSongs(groups).map { song -> song to stats[song.id] }

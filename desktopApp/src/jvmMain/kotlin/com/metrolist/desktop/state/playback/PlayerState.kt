@@ -101,6 +101,7 @@ import com.metrolist.shared.playback.automix.Automix
 import com.metrolist.shared.playback.enqueueOrStartQueue
 import com.metrolist.shared.playback.enqueueSongs
 import com.metrolist.shared.playback.ffmpeg.DirectPlaybackCache
+import com.metrolist.shared.playback.ffmpeg.WindowsAudioScheduling
 import com.metrolist.shared.playback.ffmpeg.isAudioOutputUnavailable
 import com.metrolist.shared.playback.findPlaybackHttpStatusCode
 import com.metrolist.shared.playback.hasSameStructure
@@ -1604,6 +1605,11 @@ object PlayerState {
             }.distinctUntilChanged().collect(playbackNetworkMonitor::setPlaybackActive)
         }
         scope.launch {
+            combine(player.playbackStateChanges, player.currentPlaybackResource) { _, resource ->
+                player.wantsPlayback && resource != null
+            }.distinctUntilChanged().collect(WindowsAudioScheduling::setPlaybackActive)
+        }
+        scope.launch {
             SongMetadataState.revision.collectLatest {
                 currentTrack?.let {
                     updateTrackMetadata(it, startArtworkFetch = false)
@@ -2185,8 +2191,15 @@ object PlayerState {
         }
         scope.launch {
             player.isPlaying.collect {
-                if (!deviceConnect.isActive && !isPlaybackResolving) desiredPlayback.value = player.wantsPlayback
+                syncDesiredPlayback()
                 deviceConnect.localStateChanged()
+            }
+        }
+        scope.launch {
+            // The player can start or stop while a song still resolves, and nothing reports that change again afterwards.
+            snapshotFlow { isPlaybackResolving }.collect { resolving ->
+                // The local player stays paused while a receiver plays the song.
+                if (!resolving && !castManager.state.value.isConnected) syncDesiredPlayback()
             }
         }
 
@@ -2693,7 +2706,8 @@ object PlayerState {
         }
         scope.launch {
             restoration.await()
-            syncSession.setPlaying(player.wantsPlayback)
+            // A song opened during startup can still be resolving, so the player alone does not know the intent.
+            syncSession.setPlaying(wantsPlayback)
             desiredPlayback.value = syncSession.desiredPlaying
             syncSession.setReady(player.currentPlaybackInstanceId != 0L)
 
@@ -3081,6 +3095,10 @@ object PlayerState {
                 maybePrefetchRecommendationsForCurrentQueue(track)
             }
         }
+    }
+
+    private fun syncDesiredPlayback() {
+        if (!deviceConnect.isActive && !isPlaybackResolving) desiredPlayback.value = player.wantsPlayback
     }
 
     internal fun setPlayingFromSync(playing: Boolean) {
@@ -4664,6 +4682,13 @@ object PlayerState {
         sleepTimerEnabled = true
     }
 
+    private fun isLiveForSleepTimer(): Boolean {
+        // Cast only accepts finite files. During a local switch the resource can arrive before the song.
+        if (castManager.state.value.isConnected) return false
+        val resource = player.currentPlaybackResource.value ?: return false
+        return resource.isLive && resource.videoId == player.currentSong.value?.id
+    }
+
     fun startSleepTimer(
         durationMs: Long,
         stopAfterCurrentSong: Boolean,
@@ -4691,6 +4716,13 @@ object PlayerState {
             sleepTimerTimeLeftMs.value = 0L
             sleepTimerJob =
                 scope.launch {
+                    if (!stopAtEndOfPlaylist) {
+                        launch {
+                            merge(player.currentSong, player.currentPlaybackResource, castManager.state).first { isLiveForSleepTimer() }
+                            setPlaybackPlaying(false)
+                            clearSleepTimer()
+                        }
+                    }
                     endOfSongSleepTimerProgress(playbackPosition, playbackDuration, player.playbackSpeed).collect { (remaining, gain) ->
                         sleepTimerTimeLeftMs.value = remaining ?: 0L
                         if (fadeOut) applySleepTimerGain(gain)
@@ -4711,7 +4743,7 @@ object PlayerState {
                     applyGain = ::applySleepTimerGain,
                     finishCurrentSong = finishCurrentSong,
                 )
-                if (finishCurrentSong) {
+                if (finishCurrentSong && !isLiveForSleepTimer()) {
                     startSleepTimer(0L, stopAfterCurrentSong = true, fadeOut = fadeOut)
                 } else {
                     if (castManager.state.value.isConnected) {
@@ -5233,6 +5265,7 @@ object PlayerState {
             }
             return
         }
+        clearPendingResumePrompt()
         cancelCrossfadeForManualAction()
         val generation = beginPlaybackTransition(preserveCast = true)
         initialRecommendationsGeneration = generation
@@ -5294,8 +5327,11 @@ object PlayerState {
                         }
                         val resource = withContext(Dispatchers.IO) { fetchPlaybackResource(target, showError = false) }
                         if (resource != null && isCurrentPlaybackTransition(generation)) {
-                            withContext(Dispatchers.IO) { player.play(target, resource) }
-                            onTrackPlaybackStarted(target, resource, generation)
+                            // The previous song keeps its own play state until this one replaces it.
+                            val startPlaying = playbackTransitions.playbackIntent(true)
+                            desiredPlayback.value = startPlaying
+                            withContext(Dispatchers.IO) { player.play(target, resource, startPaused = !startPlaying) }
+                            onTrackPlaybackStarted(target, resource, generation, desiredPlayback.value)
                         } else if (resource == null && isCurrentPlaybackTransition(generation)) {
                             reportPlayerError(getString(Res.string.playback_error_unable_to_play_link))
                         }

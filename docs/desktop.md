@@ -28,6 +28,12 @@ Flatpak grants access to `xdg-run/pipewire-0` for native output and retains `--s
 
 For microcuts, export the playback event log immediately. Output-underrun records describe the buffer and time between writes; they do not identify the cause by themselves.
 
+## Windows audio scheduling
+
+DirectSound loops a two-second ring. Java Sound silences the part that has played from its own thread every 400 ms, and the renderer keeps 300 ms of audio queued ahead. When busier or higher-priority programs keep all of these threads from running, the ring repeats its last two seconds. Metrolist loses the foreground scheduling boost when it is minimized or in the tray, so this shows up there first.
+
+`WindowsAudioScheduling` registers the decoder, the renderer and Java Sound's event thread with the [Multimedia Class Scheduler Service](https://learn.microsoft.com/en-us/windows/win32/procthread/multimedia-class-scheduler-service) as `Audio` tasks, which run above ordinary threads whatever the priority class of the process. If that service is unavailable, the threads get above-normal priority instead. `Thread.setPriority` is not enough, because Native Image ignores it. While playback is wanted, the process also opts out of [power throttling](https://learn.microsoft.com/en-us/windows/win32/procthread/quality-of-service). Pausing returns that decision to Windows. A failed call logs `Windows audio scheduling call failed.` in `app.log`.
+
 ## Linux login
 
 Embedded login requires WebKitGTK. Linux credentials require libsecret, `secret-tool`, `dbus-send` and a running Secret Service. Install these runtime dependencies through your distribution.
@@ -69,6 +75,10 @@ output_path = "~/.config/metrolist/matugen.properties"
 The output path follows `XDG_CONFIG_HOME` on every platform, like `settings.properties`. Flatpak reads `~/.var/app/com.metrolist.desktop/config/metrolist/matugen.properties`. Run `matugen image /path/to/wallpaper`; the app reloads the file when Matugen rewrites it. A file with a missing or malformed color is logged and ignored, keeping the last valid palette. Deleting the file restores the normal theme.
 
 ## Keyboard shortcuts
+
+Buttons in `DesktopPlayerConnectedButtonGroup` show their name and shortcut after one second of hover or immediately on keyboard focus. A press or pointer exit hides the tooltip. Escape dismisses it while the button has focus. Volume opens its slider instead. During video playback, keyboard focus keeps the fullscreen controls visible until focus moves away or the user clicks.
+
+The Video viewer button omits `V` outside fullscreen while the viewer is opening or video is active. In fullscreen it omits `V` until video is active. The video overlay omits `F` when leaving fullscreen because the button also closes the expanded player.
 
 On non-QWERTY layouts, mapped symbol shortcuts (backquote, minus, equals, numpad plus, comma and slash) match the physical key position while the app window is active; letter shortcuts match the character the layout produces. Windows captures scan codes with a low-level keyboard hook. macOS listens for key events through a listen-only event tap and requires Input Monitoring permission in System Settings > Privacy & Security. Linux captures physical keys only with the X11 toolkit, including XWayland, and requires the Xtst runtime library. Native Wayland has no physical-key capture. When capture is denied or unavailable, those symbol shortcuts fall back to AWT's key code and character; non-QWERTY layouts may then behave according to the produced character. A captured key without a mapped physical position does not match a physical-position shortcut.
 
@@ -245,11 +255,19 @@ Startup must not wait for the XDG desktop portal, because a stuck portal service
 
 At startup, `PortableMode` looks for `portable.txt` next to the launcher: the AppImage file, `Metrolist.app` bundle or executable. When it exists, `XdgUtils` maps the data, cache, state and config homes to `data`, `cache`, `state` and `config` under a `.metrolist` directory beside that file. The animated artwork cache and the JavaCPP cache follow the same root on every OS. WebView profiles stay in the user profile because the login WebView keeps Google cookies there. The directory must be writable. Download, custom download directory, song cache and custom cover paths saved under another location or copy of `.metrolist`, such as another drive letter, are remapped to the current one when read. The Discord callback desktop entry, URI handler registration, Windows app identity, the JVM CDS cache and OS credential protection stay with the system and user account. Portable copies keep their secrets file in the user's `$XDG_STATE_HOME/metrolist`, defaulting to `~/.local/state/metrolist`, as `secrets-portable-<digest>.properties`, where the digest is the SHA-256 of the `.metrolist` path. The Linux journal and the fallback stores used while a keyring is unavailable hold plaintext, and portable media may not enforce owner-only access. On Linux the keyring entry uses the same digest. Moving the directory requires signing in again. On every OS, credentials do not carry over to another computer or user account.
 
+Portable copies stage restores under the same user state directory in `metrolist/portable-<digest>/pending-restore`. Imported settings and rollback snapshots can contain credentials. They stay with the user and copy that started the restore. The live database and its recovery marker stay together on the portable drive. If another profile opens the drive during an interrupted restore, it can recover the original database and sidecars. The initiating profile finishes its own settings rollback when it next opens the drive.
+
+If an older version stopped after replacing the database, Metrolist recovers the original database and its sidecars. It deletes the old staged credentials without importing them, even if database recovery needs another attempt. If a file is locked, Metrolist retries on the next launch. Select the original backup again to restart an unfinished restore.
+
+Metrolist skips cleanup if `.metrolist` or any directory in `.metrolist/state/metrolist/pending-restore` is a symbolic link or junction. Check the original staging location for extracted settings and rollback snapshots that may still contain credentials.
+
 ## Credentials and settings files
 
 `shared/src/desktopMain/kotlin/com/metrolist/shared/settings/PlatformSettings.desktop.kt` owns settings persistence. Public preferences use `$XDG_CONFIG_HOME/metrolist/settings.properties`, defaulting to `~/.config/metrolist/settings.properties`. A complete pending snapshot takes precedence after failed replacement. See [corrupt-file recovery](crash-recovery.md#settings-recovery).
 
-Windows protects credentials with DPAPI. A failed read is retried for 300 ms. If the file still cannot be opened, Metrolist leaves it untouched, blocks writes to it and starts signed out until the next launch. macOS uses AES-GCM with a Keychain key. An unavailable Keychain is retried; never replace an existing encrypted file with plaintext. Authentication failure preserves a unique encrypted backup. Only the original key can decrypt it.
+Windows protects credentials with DPAPI. Metrolist retries file access for 300 ms. If the file is locked or DPAPI cannot decrypt it, Metrolist keeps the file in place and retries in the background. The account and playback resume when the credentials become available. A new YouTube sign-in checks the old file again. If Windows can read the file but still cannot decrypt it, Metrolist saves an encrypted backup before replacing it. Background updates cannot replace an unreadable file.
+
+macOS uses AES-GCM with a Keychain key. An unavailable Keychain is retried; never replace an existing encrypted file with plaintext. Authentication failure preserves a unique encrypted backup. Only the original key can decrypt it.
 
 Linux uses the credential backend selected by libsecret. Inside Flatpak, the Secret portal can select an encrypted app keyring file. Reads, writes and verification use that backend without querying the host Secret Service. When libsecret selects Secret Service, duplicate selection and collection locking checks still apply. Missing tools, locked collections, timeouts and failed reads leave recovery pending. They do not imply sign-out. The account menu explains that a running, unlocked keyring and the package providing `secret-tool` are needed instead of showing an indefinite loading indicator. Recovery retries automatically without restart.
 
@@ -320,6 +338,8 @@ After a crash, restart the app once so the previous-exit diagnostic is written. 
 
 If Windows media controls do not appear, look for `SystemMediaManager` warnings in `app.log`. They name the Windows call that failed and its error code. Nucleus itself reports nothing.
 
+If the controls appear but their buttons do nothing, enable logging, restart, press a button and look for `SystemMediaManager` in `app.log`. `Windows media controls started` means that the setup calls succeed and the callback was registered in the multithreaded apartment. Each button press that the app handles adds a `Received` line with the command and the play state at that moment. If the line is missing in an exported log and the window still responded, the command did not get through Windows or Nucleus. Windows also drops commands that do not fit the reported state, such as pause while paused, even though it reports them as accepted to the caller.
+
 Windows delivers media commands to the COM apartment of the thread that registered the callback. `SystemMediaManager` registers from a new thread, because on a pooled thread left in a single-threaded apartment Windows accepts the commands and they never arrive.
 
 ### Account sync failures
@@ -332,6 +352,6 @@ A useful report also includes the app version, the song's YouTube Music URL, the
 
 Desktop checks the public Metrolist release list and keeps cached notes after failures. Registered Windows installations can download and verify stable installers, and on x64 the nightly installer. Portable installations, other systems and other prereleases open the release page.
 
-Restore accepts `.zip` and `.backup` with the same validation. Preserve original databases, sidecars and settings until installation succeeds or rollback completes. Failed restart-helper launch disarms restore and reports the error. Use disposable profiles for recovery checks.
+Restore accepts `.zip` and `.backup` with the same validation. Windows retries credential recovery before taking the rollback snapshot. If the file remains locked, a new restore stays staged for the next launch. If an install was interrupted and credentials remain locked, Metrolist rolls back the database, sidecars and public settings before startup continues. Metrolist saves the original credentials and removes the private rollback snapshot before it commits a new sign-in. If either step fails, the snapshot stays available for retry. Preserve original databases, sidecars and settings until installation succeeds or rollback completes. Failed restart-helper launch disarms restore and reports the error. Use disposable profiles for recovery checks.
 
 Packaged macOS restarts use LaunchServices through `/usr/bin/open -n -a` so the new process retains its app and Dock identity. Application arguments follow `--args`; profile and JVM environment values are passed as `--env NAME=VALUE`, after removing `_JPACKAGE_LAUNCHER`. On macOS, verify a restart after restore with a custom profile directory and check that crash-log configuration survives.

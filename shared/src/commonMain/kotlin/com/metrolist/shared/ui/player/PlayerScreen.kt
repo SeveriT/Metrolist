@@ -9,14 +9,20 @@ package com.metrolist.shared.ui.player
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -168,6 +174,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.zIndex
 import com.metrolist.shared.api.artwork.CanvasContentSource
 import com.metrolist.shared.api.lyrics.LyricsUtils
@@ -195,6 +202,8 @@ import com.metrolist.shared.generated.resources.repeat
 import com.metrolist.shared.generated.resources.seek_feedback_description
 import com.metrolist.shared.generated.resources.seek_feedback_seconds
 import com.metrolist.shared.generated.resources.share
+import com.metrolist.shared.generated.resources.show_album_art
+import com.metrolist.shared.generated.resources.show_canvas
 import com.metrolist.shared.generated.resources.sleep_timer
 import com.metrolist.shared.generated.resources.small_album_art
 import com.metrolist.shared.generated.resources.song
@@ -277,6 +286,8 @@ import com.metrolist.shared.ui.settings.SettingsPageId
 import com.metrolist.shared.ui.theme.ComponentShapes
 import com.metrolist.shared.ui.theme.LocalPlayerDarkThemeColorScheme
 import com.metrolist.shared.ui.theme.rememberArtworkSeedColor
+import com.metrolist.shared.ui.theme.resizeMotion
+import com.metrolist.shared.ui.theme.spatialMotion
 import com.metrolist.shared.ui.tv.requestFocusWhenReady
 import com.metrolist.shared.ui.utils.derivedInset
 import com.metrolist.shared.ui.utils.supportsNativeBlur
@@ -304,6 +315,7 @@ import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 private const val ARTWORK_TRACK_CHANGE_TIMEOUT_MS = 5_000L
+internal const val ACTIVE_LYRICS_FADE_OUT_MS = 200
 
 // A quick skip ends before this, so only a swipe held to look at the next song shows its card.
 private const val ARTWORK_PREVIEW_DELAY_MS = 250L
@@ -346,7 +358,7 @@ private fun FullscreenSwipePreviewArtwork(url: String) {
         AsyncImage(
             url = url,
             contentDescription = null,
-            contentScale = ContentScale.Crop,
+            contentScale = PlayerArtworkCrop,
             modifier = Modifier.fillMaxSize(),
         )
         Box(
@@ -453,7 +465,25 @@ private fun FullscreenSwipeAdjacentOverlay(
     }
 }
 
-/** Shows neighboring artwork during swipes, respecting RTL and optional landscape padding. */
+/** Lets the modifiers after this one receive touches in the margins beside the element, without changing its layout. */
+internal fun Modifier.widenTouchArea(
+    start: Dp,
+    end: Dp,
+): Modifier =
+    layout { measurable, constraints ->
+        val startPx = start.roundToPx()
+        val extra = startPx + end.roundToPx()
+        val placeable = measurable.measure(constraints.offset(horizontal = extra))
+        val width = (placeable.width - extra).coerceAtLeast(0)
+        layout(width, placeable.height) { placeable.placeRelative(-startPx, 0) }
+    }
+
+/**
+ * Shows neighboring artwork during swipes, respecting RTL and optional landscape padding.
+ *
+ * [startTouchMargin] and [endTouchMargin] are the empty space beside the artwork where a swipe may also start, so one
+ * from the screen edge is not lost in the player's padding.
+ */
 @Composable
 internal fun ArtworkSwipeBox(
     enabled: Boolean,
@@ -475,6 +505,9 @@ internal fun ArtworkSwipeBox(
     modifier: Modifier = Modifier,
     contentAlignment: Alignment = Alignment.Center,
     swipeEdgePadding: Dp = 0.dp,
+    startTouchMargin: Dp = 0.dp,
+    endTouchMargin: Dp = 0.dp,
+    clipsPanes: Boolean = false,
     fullscreenSwipeState: FullscreenArtworkSwipeState? = null,
     adjacentArtwork: @Composable BoxScope.(url: String?, artworkModifier: Modifier, songPreview: @Composable BoxScope.() -> Unit) -> Unit,
     overlay: @Composable BoxScope.() -> Unit,
@@ -589,15 +622,14 @@ internal fun ArtworkSwipeBox(
         contentAlignment = contentAlignment,
         modifier =
             modifier
-                .then(if (swipeEdgePadding > 0.dp) Modifier.clipToBounds() else Modifier)
-                .onSizeChanged { containerWidthPx = it.width.toFloat() }
+                .widenTouchArea(startTouchMargin, endTouchMargin)
                 .pointerInput(enabled, sensitivity, swipeEdgePadding, isRtl) {
                     if (!enabled) return@pointerInput
                     val velocityTracker = VelocityTracker()
                     var cardReveal: Job? = null
 
                     fun clampDragOffset(value: Float): Float {
-                        val travel = (size.width.toFloat() - 2 * edgePaddingPx).coerceAtLeast(0f) + currentPaneSpacingPx
+                        val travel = (containerWidthPx - 2 * edgePaddingPx).coerceAtLeast(0f) + currentPaneSpacingPx
                         val minOffset = if (currentCanSettleFromRight) -travel else 0f
                         val maxOffset = if (currentCanSettleFromLeft) travel else 0f
                         return value.coerceIn(minOffset, maxOffset)
@@ -800,7 +832,7 @@ internal fun ArtworkSwipeBox(
                             }
                             val velocityX = velocityTracker.calculateVelocity().x
                             velocityTracker.resetTracking()
-                            val paneWidth = (size.width.toFloat() - 2 * edgePaddingPx).coerceAtLeast(0f)
+                            val paneWidth = (containerWidthPx - 2 * edgePaddingPx).coerceAtLeast(0f)
                             val threshold = artworkSwipeThresholdPx(paneWidth + currentPaneSpacingPx, sensitivity)
                             val isFling =
                                 velocityX >= ARTWORK_FLING_VELOCITY_THRESHOLD_PX_PER_SECOND ||
@@ -854,7 +886,9 @@ internal fun ArtworkSwipeBox(
                             offset.snapTo(0f)
                         }
                     }
-                },
+                }.padding(start = startTouchMargin, end = endTouchMargin)
+                .then(if (clipsPanes) Modifier.clipToBounds() else Modifier)
+                .onSizeChanged { containerWidthPx = it.width.toFloat() },
     ) {
         // Keep neighboring images loaded so they appear immediately during a swipe.
         if (enabled && fullscreenSwipeState == null) {
@@ -989,6 +1023,26 @@ internal fun Modifier.artworkSeekGestures(
         }
 }
 
+/**
+ * Gives the artwork card its own enter and exit state, so it also shares its bounds with the small cover when a canvas
+ * shows or hides, not only when [contentTransition] swaps the artwork and the lyrics.
+ */
+@Composable
+private fun ArtworkCardVisibility(
+    visible: Boolean,
+    contentTransition: Transition<EnterExitState>,
+    content: @Composable AnimatedVisibilityScope.() -> Unit,
+) {
+    val cardState = remember { MutableTransitionState(visible && contentTransition.currentState == EnterExitState.Visible) }
+    cardState.targetState = visible && contentTransition.targetState == EnterExitState.Visible
+    AnimatedVisibility(
+        visibleState = cardState,
+        enter = EnterTransition.None,
+        exit = ExitTransition.None,
+        content = content,
+    )
+}
+
 internal fun nextSeekMultiplier(
     previousMultiplier: Int,
     elapsedMs: Long,
@@ -1017,7 +1071,7 @@ internal fun SeekFeedbackOverlay(
     val seekDescription = stringResource(Res.string.seek_feedback_description, directionLabel, label)
     val density = LocalDensity.current
     val nudgeDistance = with(density) { 12.dp.toPx() }
-    val supportsBlur = supportsNativeBlur()
+    val supportsBlur = supportsNativeBlur() && !Settings.shared.removesBlur
     val labelShadow =
         remember(density) {
             Shadow(
@@ -1305,10 +1359,10 @@ fun PlayerScreen(
             (bottomSheetState.isExpanded && (isImmersive || uiState.isLyricsExpanded))
 
     val playerType = Settings.shared.playerType
-    val onCollapse = onClose.takeIf { showCollapseButton }
     val onTopCollapse = onClose.takeIf { showTopCollapseButton }
     // Opt-in layout that moves the top bar actions into the bottom controls.
     val playerActionsAtBottom = Settings.shared.playerActionsAtBottom && playerType != PlayerType.CLASSIC
+    val onBottomCollapse = onClose.takeIf { playerActionsAtBottom && (showCollapseButton || showTopCollapseButton) }
     val usesFullscreenThumbnail = playerThumbnailStyle == PlayerThumbnailStyle.FULLSCREEN
     val prefersTallCover = usesFullscreenThumbnail && !isLandscape
     val playbackNetwork by PlaybackNetworkStateStore.state.collectAsState()
@@ -1319,7 +1373,7 @@ fun PlayerScreen(
     LaunchedEffect(blockedByOfflineMode) { canvasLayers.failed = emptySet() }
     LaunchedEffect(
         playerThumbnailStyle,
-        Settings.shared.enableAnimatedCovers,
+        Settings.shared.showsAnimatedCovers,
         Settings.shared.isCanvasEnabled,
         Settings.shared.canvasEnabledSources,
         Settings.shared.canvasContentOrder,
@@ -1327,14 +1381,16 @@ fun PlayerScreen(
         Settings.shared.animatedCoverResolution,
     ) { canvasLayers.failed = emptySet() }
     LaunchedEffect(currentSong?.musicVideoCanvas) { canvasLayers.failed = emptySet() }
+    val canvasHidden = currentSong?.id in Settings.shared.hiddenCanvasSongIds
     val currentCanvasLayer =
         remember(
             currentSong,
+            canvasHidden,
             platform,
             canvasLayers.failed,
             artworkAllowedOnNetwork,
             Settings.shared.isCanvasEnabled,
-            Settings.shared.enableAnimatedCovers,
+            Settings.shared.showsAnimatedCovers,
             Settings.shared.canvasContentOrder,
             Settings.shared.canvasEnabledSources,
             Settings.shared.musicVideoPlaybackEnabled,
@@ -1363,7 +1419,15 @@ fun PlayerScreen(
             movableContentOf<Modifier> { artworkModifier -> artworkOverlayContent(artworkModifier) }
         }
     val animatedCoverReady = renderAnimatedCover && (currentCanvasLayer?.key in canvasLayers.ready || canvasLayers.isVisible)
-    val usesCanvasThumbnail = canRenderCanvasThumbnail && (animatedCoverReady || canvasLayers.hasPresented(currentCanvasLayer))
+    // Only the portrait layout keeps a small cover, so other layouts hold the still cover until the canvas has a frame.
+    val keepsSmallCover =
+        with(LocalDensity.current) { playerLayoutMode(windowSize.width.toDp(), windowSize.height.toDp()) } == PlayerLayoutMode.PORTRAIT
+    val usesCanvasThumbnail =
+        canRenderCanvasThumbnail &&
+            (
+                animatedCoverReady || canvasLayers.hasPresented(currentCanvasLayer) ||
+                    (keepsSmallCover && canvasLayers.isRestoring(currentCanvasLayer))
+            )
     LaunchedEffect(currentSong?.id, uiState.nextCanvasSongId, uiState.previousCanvasSongId) {
         canvasLayers.failed =
             canvasLayers.failed
@@ -1373,6 +1437,7 @@ fun PlayerScreen(
                 }.toSet()
     }
     LaunchedEffect(currentSong?.id) {
+        canvasLayers.cancelRestore()
         canvasLayers.failed = canvasLayers.failed.filterNot { it.first == currentSong?.id }.toSet()
     }
     LaunchedEffect(currentSong?.appleMusicAnimatedCoverUrl) {
@@ -1394,7 +1459,19 @@ fun PlayerScreen(
             !bottomSheetState.isCollapsed &&
             !showVideoSurface &&
             !uiState.isLyricsVisible
-    val playerBackground = Settings.shared.playerBackgroundStyle
+
+    fun setCanvasHidden(hidden: Boolean) {
+        val songId = currentSong?.id ?: return
+        hapticManager.perform(HapticEvent.PRESS)
+        if (hidden) canvasLayers.clearPresented() else canvasLayers.restore(songId)
+        viewModel.setCanvasHidden(songId, hidden)
+    }
+    val onHideCanvas = { setCanvasHidden(true) }.takeIf { isCanvasBackdropVisible }
+    val onShowCanvas =
+        { setCanvasHidden(false) }.takeIf {
+            canvasHidden && Settings.shared.isCanvasEnabled && artworkAllowedOnNetwork && !showVideoSurface && !uiState.isLyricsVisible
+        }
+    val playerBackground = Settings.shared.displayedPlayerBackgroundStyle
     val playerAppColorScheme = MaterialTheme.colorScheme
     val usesArtworkBackdrop =
         playerBackground != PlayerBackgroundStyle.SOLID ||
@@ -1506,9 +1583,11 @@ fun PlayerScreen(
                 if (!allowArtworkExpansion) {
                     snap()
                 } else {
-                    spring(
-                        stiffness = Spring.StiffnessMediumLow,
-                        dampingRatio = Spring.DampingRatioNoBouncy,
+                    spatialMotion(
+                        spring(
+                            stiffness = Spring.StiffnessMediumLow,
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                        ),
                     )
                 }
             }
@@ -1620,7 +1699,7 @@ fun PlayerScreen(
                         if (isImmersive) 16.dp else 0.dp,
                     )
                 }
-            // Without the TV drag handle, the bottom controls with the moved actions fit the plain peek height.
+            // With a tighter drag handle gap, the bottom controls with the moved actions fit the plain peek height.
             val usesCompactQueuePeek = playerActionsAtBottom && !isTv
             // Fork: phone modern/vintage players get equal PlayerControlsGap space around the play/skip row, and the
             // regular bottom bar is PlayerBottomBarTrim shorter (TV and classic keep upstream's layout).
@@ -1998,20 +2077,19 @@ fun PlayerScreen(
                                             playerBackground != PlayerBackgroundStyle.BLURRED_ARTWORK &&
                                             usesFullscreenThumbnail && showVideoSurface && currentSong?.displayThumbnail != null
                                         ) {
-                                            PlayerBackgroundArtwork(currentSong.displayThumbnail!!, artworkCrossfade) { backgroundUrl ->
-                                                BlurredArtworkBackground(
-                                                    url = backgroundUrl,
-                                                    modifier = Modifier.fillMaxSize(),
-                                                    blurRadiusPx = playerBackgroundBlurRadiusPx,
-                                                    pendingScrimAlpha = 0.5f,
-                                                )
+                                            val blurArtwork = !Settings.shared.removesBlur && !Settings.shared.usesHighContrast
+                                            if (blurArtwork) {
+                                                PlayerBackgroundArtwork(currentSong.displayThumbnail!!, artworkCrossfade) { backgroundUrl ->
+                                                    BlurredArtworkBackground(
+                                                        url = backgroundUrl,
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        blurRadiusPx = playerBackgroundBlurRadiusPx,
+                                                        pendingScrimAlpha = 0.5f,
+                                                    )
+                                                }
                                             }
-                                            Box(
-                                                modifier =
-                                                    Modifier
-                                                        .fillMaxSize()
-                                                        .background(Color.Black.copy(alpha = 0.3f)),
-                                            )
+                                            val scrim = if (blurArtwork) Color.Black.copy(alpha = 0.3f) else Color.Black
+                                            Box(Modifier.fillMaxSize().background(scrim))
                                         }
 
                                         if (
@@ -2205,6 +2283,7 @@ fun PlayerScreen(
                                     showVideoButton = showVideoButton,
                                     isVideoModeActive = isVideoModeActive,
                                     isVideoModeResolving = isVideoModeResolving,
+                                    onShowCanvas = onShowCanvas,
                                 )
                             } else {
                                 LandscapePlayerContent(
@@ -2255,6 +2334,7 @@ fun PlayerScreen(
                                     showVideoButton = showVideoButton,
                                     isVideoModeActive = isVideoModeActive,
                                     isVideoModeResolving = isVideoModeResolving,
+                                    onShowCanvas = onShowCanvas,
                                     usesFullscreenThumbnail = showFullscreenThumbnailBackground,
                                     usesCanvasThumbnail = usesCanvasThumbnail,
                                     fullscreenSwipeState = activeFullscreenSwipeState,
@@ -2266,6 +2346,7 @@ fun PlayerScreen(
                         } else {
                             // Split-screen windows can be shorter than the controls; scroll instead of overlapping them.
                             val portraitScroll = rememberScrollState()
+                            val portraitHorizontalPadding = if (compactLyrics) 10.dp else 24.dp
                             val scrollsPortrait = maxHeight < MinPortraitPlayerHeight
                             // Open on the playback controls; the bottom bar would otherwise cover them.
                             LaunchedEffect(scrollsPortrait) {
@@ -2290,7 +2371,7 @@ fun PlayerScreen(
                                         ).windowInsetsPadding(playerSafeDrawing())
                                         .windowInsetsPadding(
                                             WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom),
-                                        ).padding(horizontal = if (compactLyrics) 10.dp else 24.dp)
+                                        ).padding(horizontal = portraitHorizontalPadding)
                                         .padding(top = 4.dp),
                             ) {
                                 AnimatedContent(
@@ -2742,14 +2823,15 @@ fun PlayerScreen(
                                                 var activeLyricsBlockHeight by remember { mutableIntStateOf(0) }
                                                 // While no lyric line shows, the artwork slides to the middle of the lyrics block's space.
                                                 // It leaves only after the lines have faded out, and returns before they fade back in.
+                                                val closingDelay = if (activeLyricsVisible) 0 else ACTIVE_LYRICS_FADE_OUT_MS
                                                 val activeLyricsSpace by animateFloatAsState(
                                                     targetValue = if (activeLyricsFillHeight && activeLyricsVisible) 1f else 0f,
                                                     animationSpec =
-                                                        tween(
-                                                            durationMillis = 450,
-                                                            delayMillis = if (activeLyricsVisible) 0 else 200,
-                                                            easing = FastOutSlowInEasing,
-                                                        ),
+                                                        if (Settings.shared.reducesMotion) {
+                                                            snap(delayMillis = closingDelay)
+                                                        } else {
+                                                            tween(450, delayMillis = closingDelay, easing = FastOutSlowInEasing)
+                                                        },
                                                     label = "activeLyricsSpace",
                                                 )
                                                 val activeLyricsLine = @Composable { lineModifier: Modifier ->
@@ -2810,6 +2892,8 @@ fun PlayerScreen(
                                                     playbackTrackKey = viewModel::currentTrackKey,
                                                     onPrevious = viewModel::previousTrackFromSwipe,
                                                     onNext = viewModel::nextTrack,
+                                                    startTouchMargin = portraitHorizontalPadding,
+                                                    endTouchMargin = portraitHorizontalPadding,
                                                     fullscreenSwipeState = activeFullscreenSwipeState,
                                                     modifier =
                                                         Modifier
@@ -2842,13 +2926,15 @@ fun PlayerScreen(
                                                                     if (isCanvasBackdropVisible && allowArtworkExpansion) {
                                                                         { canvasMinimalUi = !canvasMinimalUi }
                                                                     } else {
-                                                                        null
+                                                                        onShowCanvas
                                                                     },
                                                                 tapLabel =
                                                                     if (isCanvasBackdropVisible && allowArtworkExpansion) {
                                                                         stringResource(
                                                                             if (canvasMinimalUi) Res.string.expand else Res.string.collapse,
                                                                         )
+                                                                    } else if (onShowCanvas != null) {
+                                                                        stringResource(Res.string.show_canvas)
                                                                     } else {
                                                                         null
                                                                     },
@@ -2876,7 +2962,7 @@ fun PlayerScreen(
                                                                 AsyncImage(
                                                                     url = it,
                                                                     contentDescription = null,
-                                                                    contentScale = ContentScale.Crop,
+                                                                    contentScale = PlayerArtworkCrop,
                                                                     modifier = artworkModifier.fillMaxSize(),
                                                                 )
                                                             }
@@ -2884,18 +2970,19 @@ fun PlayerScreen(
                                                         }
                                                     },
                                                 ) {
-                                                    if (
+                                                    val showsArtworkCard =
                                                         !showVideoSurface &&
-                                                        !usesFullscreenThumbnail &&
-                                                        !usesCanvasThumbnail &&
-                                                        !artworkBesideTitle &&
-                                                        currentSong?.displayThumbnail != null &&
-                                                        !(
-                                                            isVideoModeActive &&
-                                                                videoPlaybackResource?.hasVideo == true &&
-                                                                bottomSheetState.isCollapsed
-                                                        )
-                                                    ) {
+                                                            !usesFullscreenThumbnail &&
+                                                            !usesCanvasThumbnail &&
+                                                            !artworkBesideTitle &&
+                                                            currentSong?.displayThumbnail != null &&
+                                                            !(
+                                                                isVideoModeActive &&
+                                                                    videoPlaybackResource?.hasVideo == true &&
+                                                                    bottomSheetState.isCollapsed
+                                                            )
+                                                    ArtworkCardVisibility(showsArtworkCard, this@AnimatedContent.transition) {
+                                                        val cardVisibilityScope = this
                                                         with(sharedTransitionScope) {
                                                             Box(
                                                                 modifier =
@@ -2905,7 +2992,7 @@ fun PlayerScreen(
                                                                                 rememberSharedContentState(
                                                                                     ALBUM_ART_SHARED_KEY,
                                                                                 ),
-                                                                            animatedVisibilityScope = this@AnimatedContent,
+                                                                            animatedVisibilityScope = cardVisibilityScope,
                                                                             boundsTransform = albumArtBoundsTransform,
                                                                             clipInOverlayDuringTransition = OverlayClip(albumArtShape),
                                                                         ).aspectRatio(1f)
@@ -2913,7 +3000,7 @@ fun PlayerScreen(
                                                             ) {
                                                                 CrossfadeArtwork(
                                                                     animate = LocalPlayerContentActive.current,
-                                                                    currentUrl = currentSong.displayThumbnail,
+                                                                    currentUrl = currentSong?.displayThumbnail,
                                                                     nextUrl = crossfadeNextArtworkUrl,
                                                                     progress = artworkCrossfadeProgress,
                                                                     mix = artworkCrossfade.isMix,
@@ -2946,8 +3033,8 @@ fun PlayerScreen(
 
                                 AnimatedVisibility(
                                     visible = uiState.isLyricsVisible && showLyricsOffsetEditor,
-                                    enter = expandVertically() + fadeIn(),
-                                    exit = shrinkVertically() + fadeOut(),
+                                    enter = expandVertically(resizeMotion()) + fadeIn(),
+                                    exit = shrinkVertically(resizeMotion()) + fadeOut(),
                                 ) {
                                     LyricsOffsetEditor(
                                         offsetMs = uiState.lyricsOffsetMs,
@@ -2986,9 +3073,30 @@ fun PlayerScreen(
                                                 (!compactLyrics || screenWidth >= 480.dp) &&
                                                     (usesCanvasThumbnail || uiState.isLyricsVisible || artworkBesideTitle) &&
                                                     currentSong?.displayThumbnail != null,
-                                            enter = expandHorizontally(clip = false) + fadeIn(),
-                                            exit = shrinkHorizontally(clip = false) + fadeOut(),
+                                            enter = expandHorizontally(animationSpec = resizeMotion(), clip = false) + fadeIn(),
+                                            exit = shrinkHorizontally(animationSpec = resizeMotion(), clip = false) + fadeOut(),
                                         ) {
+                                            // In short windows this is the only cover, so it also brings the canvas back.
+                                            val onSmallCoverClick = onHideCanvas ?: onShowCanvas.takeIf { artworkBesideTitle }
+                                            val smallCoverModifier =
+                                                if (onSmallCoverClick != null) {
+                                                    Modifier.clickable(
+                                                        onClickLabel =
+                                                            stringResource(
+                                                                if (onHideCanvas !=
+                                                                    null
+                                                                ) {
+                                                                    Res.string.show_album_art
+                                                                } else {
+                                                                    Res.string.show_canvas
+                                                                },
+                                                            ),
+                                                        role = Role.Button,
+                                                        onClick = onSmallCoverClick,
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                }
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 if (usesFullscreenThumbnail) {
                                                     CrossfadeArtwork(
@@ -3000,7 +3108,8 @@ fun PlayerScreen(
                                                         modifier =
                                                             Modifier
                                                                 .size(48.dp)
-                                                                .clip(smallAlbumArtShape),
+                                                                .clip(smallAlbumArtShape)
+                                                                .then(smallCoverModifier),
                                                         contentScale = ContentScale.Crop,
                                                     )
                                                 } else {
@@ -3020,7 +3129,8 @@ fun PlayerScreen(
                                                                                 smallAlbumArtShape,
                                                                             ),
                                                                     ).size(48.dp)
-                                                                    .clip(smallAlbumArtShape),
+                                                                    .clip(smallAlbumArtShape)
+                                                                    .then(smallCoverModifier),
                                                         ) {
                                                             CrossfadeArtwork(
                                                                 animate = LocalPlayerContentActive.current,
@@ -3048,7 +3158,7 @@ fun PlayerScreen(
                                                 targetState = currentSong?.id,
                                                 transitionSpec = {
                                                     (fadeIn(titleEffectsSpec) togetherWith fadeOut(titleEffectsSpec))
-                                                        .using(SizeTransform(clip = false))
+                                                        .using(SizeTransform(clip = false) { _, _ -> resizeMotion() })
                                                 },
                                                 contentAlignment = Alignment.CenterStart,
                                                 label = "titleAnimation",
@@ -3503,7 +3613,7 @@ fun PlayerScreen(
                                                     },
                                                 isVideoActive = isVideoModeActive,
                                                 isVideoEnabled = !isVideoModeResolving,
-                                                onCollapse = onCollapse?.takeIf { playerActionsAtBottom },
+                                                onCollapse = onBottomCollapse,
                                                 showSleepTimerButton = !playerActionsAtBottom,
                                                 compactHandleSpace = usesCompactQueuePeek,
                                             )

@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -139,6 +141,7 @@ import com.metrolist.shared.generated.resources.previous
 import com.metrolist.shared.generated.resources.queue
 import com.metrolist.shared.generated.resources.repeat
 import com.metrolist.shared.generated.resources.share
+import com.metrolist.shared.generated.resources.show_canvas
 import com.metrolist.shared.generated.resources.sleep_timer
 import com.metrolist.shared.generated.resources.small_album_art
 import com.metrolist.shared.generated.resources.song
@@ -204,6 +207,8 @@ import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.navigation.navigationPopupSource
 import com.metrolist.shared.ui.theme.ComponentShapes
+import com.metrolist.shared.ui.theme.dimmed
+import com.metrolist.shared.ui.theme.resizeMotion
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import com.metrolist.shared.ui.utils.verticalScrollWithDrag
 import com.metrolist.shared.utils.Logger
@@ -267,6 +272,7 @@ internal fun TabletPlayerContent(
     isVideoModeResolving: Boolean,
     onAddToPlaylist: (() -> Unit)? = null,
     isInPlaylist: Boolean = false,
+    onShowCanvas: (() -> Unit)? = null,
 ) {
     val repeatMode = uiState.repeatMode
     val isShuffleOn = uiState.isShuffleOn
@@ -321,6 +327,10 @@ internal fun TabletPlayerContent(
                 (maxHeight - chromeHeight).coerceAtLeast(if (shortHeight) 96.dp else 160.dp),
                 (maxWidth - horizontalPadding * 2).coerceAtLeast(0.dp),
             )
+        val startInset = playerSafeDrawing().asPaddingValues().calculateStartPadding(LocalLayoutDirection.current)
+        // The empty space between the artwork and the edges of the player.
+        val swipeTouchMargin = (maxWidth - artworkSize) / 2
+        val contentScroll = rememberScrollState()
         val topButtonSize = 48.dp
         val lyricsFraction by animateFloatAsState(
             targetValue = if (uiState.isLyricsVisible && !compactWidth) 1f else 0f,
@@ -358,7 +368,12 @@ internal fun TabletPlayerContent(
                     modifier =
                         Modifier
                             .weight(1f)
-                            .verticalScrollWithDrag(rememberScrollState()),
+                            .fillMaxWidth()
+                            // Scrolling clips touches too, so the scroll area has to reach the edges of the player.
+                            .widenTouchArea(startInset + horizontalPadding, horizontalPadding)
+                            // Without overflow, vertical drags belong to the player sheet.
+                            .verticalScrollWithDrag(contentScroll, enabled = contentScroll.maxValue > 0)
+                            .padding(start = startInset + horizontalPadding, end = horizontalPadding),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.widthIn(max = contentMaxWidth).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -487,14 +502,16 @@ internal fun TabletPlayerContent(
                                     playbackTrackKey = viewModel::currentTrackKey,
                                     onPrevious = viewModel::previousTrackFromSwipe,
                                     onNext = viewModel::nextTrack,
+                                    startTouchMargin = startInset + swipeTouchMargin,
+                                    endTouchMargin = swipeTouchMargin,
                                     modifier =
                                         Modifier
                                             .requiredSize(artworkSize)
                                             .artworkSeekGestures(
                                                 seekEnabled = !isListenTogetherGuest,
                                                 stepMs = artworkSeekStepMs,
-                                                onTap = null,
-                                                tapLabel = null,
+                                                onTap = onShowCanvas,
+                                                tapLabel = onShowCanvas?.let { stringResource(Res.string.show_canvas) },
                                                 progressive = Settings.shared.seekExtraSeconds,
                                                 onSeek = onArtworkSeek,
                                             ),
@@ -736,7 +753,11 @@ internal fun TabletPlayerContent(
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    AnimatedVisibility(visible = showLyricsOffsetEditor) {
+                    AnimatedVisibility(
+                        visible = showLyricsOffsetEditor,
+                        enter = expandVertically(resizeMotion()) + fadeIn(),
+                        exit = shrinkVertically(resizeMotion()) + fadeOut(),
+                    ) {
                         LyricsOffsetEditor(
                             offsetMs = uiState.lyricsOffsetMs,
                             onOffsetChange = onLyricsOffsetChange,
@@ -862,7 +883,7 @@ private fun LandscapePlayerCollapseButton(
                     if (isClassic) {
                         classicPlayerControlContentColor()
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        MaterialTheme.colorScheme.onSurfaceVariant.dimmed(0.7f)
                     },
             ),
         modifier =
@@ -985,6 +1006,7 @@ internal fun LandscapePlayerContent(
     showVideoButton: Boolean = false,
     isVideoModeActive: Boolean = false,
     isVideoModeResolving: Boolean = false,
+    onShowCanvas: (() -> Unit)? = null,
     usesFullscreenThumbnail: Boolean = false,
     usesCanvasThumbnail: Boolean = false,
     onAddToPlaylist: (() -> Unit)? = null,
@@ -998,7 +1020,7 @@ internal fun LandscapePlayerContent(
     val repeatMode = uiState.repeatMode
     val isShuffleOn = uiState.isShuffleOn
     val isTv = LocalIsTv.current
-    val playerBackground = Settings.shared.playerBackgroundStyle
+    val playerBackground = Settings.shared.displayedPlayerBackgroundStyle
     val artworkBehindControls = playerBackground != PlayerBackgroundStyle.SOLID && currentSong?.displayThumbnail != null
     val liquidBehindControls =
         artworkBehindControls && playerBackground == PlayerBackgroundStyle.LIQUID &&
@@ -1099,6 +1121,7 @@ internal fun LandscapePlayerContent(
                 104.dp
             }
         val horizontalPadding = if (compactHeight) 16.dp else LandscapePlayerHorizontalPadding
+        val startInset = playerSafeDrawing().asPaddingValues().calculateStartPadding(LocalLayoutDirection.current)
         val verticalPadding = if (compactHeight) 8.dp else LandscapePlayerVerticalPadding
         val topButtonSize = if (compactHeight) 36.dp else 40.dp
         // Phones keep cast and the audio/video switch in the player menu; only TV has room for the switch on top.
@@ -1253,8 +1276,8 @@ internal fun LandscapePlayerContent(
         val bottomControls: @Composable () -> Unit = {
             AnimatedVisibility(
                 visible = controlsVisible,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
+                enter = expandVertically(resizeMotion()) + fadeIn(),
+                exit = shrinkVertically(resizeMotion()) + fadeOut(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 if (isClassic) {
@@ -1446,6 +1469,10 @@ internal fun LandscapePlayerContent(
                                     ((maxWidth - artworkSize) / 2).coerceAtLeast(0.dp),
                                 )
                             }
+                        val swipeLaneWidth =
+                            if (usesFullscreenThumbnail || usesCanvasThumbnail) maxWidth else artworkSize + artworkSwipeEdgePadding * 2
+                        // The empty space between the swipe lane and the edges of this pane.
+                        val swipeTouchMargin = ((maxWidth - swipeLaneWidth) / 2).coerceAtLeast(0.dp) + horizontalPadding
                         AnimatedContent(
                             targetState = uiState.isLyricsVisible,
                             transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -1489,6 +1516,9 @@ internal fun LandscapePlayerContent(
                                     onPrevious = viewModel::previousTrackFromSwipe,
                                     onNext = viewModel::nextTrack,
                                     swipeEdgePadding = artworkSwipeEdgePadding,
+                                    startTouchMargin = startInset + swipeTouchMargin,
+                                    endTouchMargin = swipeTouchMargin,
+                                    clipsPanes = true,
                                     fullscreenSwipeState = fullscreenSwipeState,
                                     modifier =
                                         (
@@ -1500,11 +1530,11 @@ internal fun LandscapePlayerContent(
                                                     height = artworkSize,
                                                 )
                                             }
-                                        ).clipToBounds().artworkSeekGestures(
+                                        ).artworkSeekGestures(
                                             seekEnabled = !isListenTogetherGuest,
                                             stepMs = artworkSeekStepMs,
-                                            onTap = null,
-                                            tapLabel = null,
+                                            onTap = onShowCanvas,
+                                            tapLabel = onShowCanvas?.let { stringResource(Res.string.show_canvas) },
                                             progressive = Settings.shared.seekExtraSeconds,
                                             onSeek = onArtworkSeek,
                                         ),
@@ -1529,7 +1559,7 @@ internal fun LandscapePlayerContent(
                                                 AsyncImage(
                                                     url = it,
                                                     contentDescription = null,
-                                                    contentScale = ContentScale.Crop,
+                                                    contentScale = PlayerArtworkCrop,
                                                     modifier = artworkModifier.fillMaxSize(),
                                                 )
                                             }
@@ -1569,7 +1599,11 @@ internal fun LandscapePlayerContent(
                             }
                         }
                     }
-                    AnimatedVisibility(visible = uiState.isLyricsVisible && showLyricsOffsetEditor) {
+                    AnimatedVisibility(
+                        visible = uiState.isLyricsVisible && showLyricsOffsetEditor,
+                        enter = expandVertically(resizeMotion()) + fadeIn(),
+                        exit = shrinkVertically(resizeMotion()) + fadeOut(),
+                    ) {
                         LyricsOffsetEditor(
                             offsetMs = uiState.lyricsOffsetMs,
                             onOffsetChange = onLyricsOffsetChange,
@@ -1597,7 +1631,7 @@ internal fun LandscapePlayerContent(
                             progress = artworkCrossfadeProgress,
                             contentDescription = stringResource(Res.string.album_art),
                             modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
+                            contentScale = PlayerArtworkCrop,
                         )
                     }
                     Box(
@@ -1675,8 +1709,8 @@ internal fun LandscapePlayerContent(
                             ) {
                                 AnimatedVisibility(
                                     visible = uiState.isLyricsVisible && currentSong?.displayThumbnail != null,
-                                    enter = expandHorizontally(clip = false) + fadeIn(),
-                                    exit = shrinkHorizontally(clip = false) + fadeOut(),
+                                    enter = expandHorizontally(animationSpec = resizeMotion(), clip = false) + fadeIn(),
+                                    exit = shrinkHorizontally(animationSpec = resizeMotion(), clip = false) + fadeOut(),
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         CrossfadeArtwork(
@@ -1834,8 +1868,8 @@ internal fun LandscapePlayerContent(
 
                             AnimatedVisibility(
                                 visible = controlsVisible,
-                                enter = expandVertically() + fadeIn(),
-                                exit = shrinkVertically() + fadeOut(),
+                                enter = expandVertically(resizeMotion()) + fadeIn(),
+                                exit = shrinkVertically(resizeMotion()) + fadeOut(),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 if (!isListenTogetherGuest) {
@@ -2323,8 +2357,8 @@ internal fun ActiveLyricsLine(
     AnimatedVisibility(
         visible = isVisible,
         // A filled block keeps its size; its text fades in once the caller has moved the artwork back.
-        enter = if (fillHeight) fadeIn(tween(300, delayMillis = 300)) else expandVertically() + fadeIn(),
-        exit = if (fillHeight) fadeOut(tween(200)) else shrinkVertically() + fadeOut(),
+        enter = if (fillHeight) fadeIn(tween(300, delayMillis = 300)) else expandVertically(resizeMotion()) + fadeIn(),
+        exit = if (fillHeight) fadeOut(tween(ACTIVE_LYRICS_FADE_OUT_MS)) else shrinkVertically(resizeMotion()) + fadeOut(),
         modifier = modifier,
     ) {
         BoxWithConstraints(

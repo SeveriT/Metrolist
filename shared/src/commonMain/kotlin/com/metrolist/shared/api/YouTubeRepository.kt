@@ -118,9 +118,6 @@ import io.ktor.client.plugins.ResponseException
 import io.ktor.client.request.get
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
-import io.ktor.http.ContentType
-import io.ktor.http.HttpStatusCode
-import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.cancel
@@ -418,18 +415,16 @@ class YouTubeRepository(
         val response = innerTube.accountMenu(YouTubeClient.WEB_REMIX)
         requireCurrentSession(session)
         val status = response.status
-        // Google blocks a network address with an HTML 403 page, which says nothing about the account.
-        val addressBlocked = status == HttpStatusCode.Forbidden && response.contentType()?.match(ContentType.Text.Html) == true
         YtLogger.w(
             TAG,
-            "Account menu status=${status.value} addressBlocked=$addressBlocked authUser=${session.authUser} " +
+            "Account menu status=${status.value} authUser=${session.authUser} " +
                 "hasDataSyncId=${!session.dataSyncId.isNullOrBlank()}",
         )
         val authenticated = innerTube.hasSapCookieAuth(session)
         if (!status.isSuccess()) {
             response.bodyAsChannel().cancel()
-            val rejected =
-                !addressBlocked && isExpiredYouTubeSessionResponse(status.value, authenticated, forbiddenExpiresSession = true)
+            // A 403 can deny this request even when the account is still signed in.
+            val rejected = isExpiredYouTubeSessionResponse(status.value, authenticated)
             return AccountMenu(body = null, rejection = "HTTP ${status.value}".takeIf { rejected })
         }
         val body = response.bodyAsTextLimited(SMALL_RESPONSE_LIMIT)
@@ -842,20 +837,26 @@ class YouTubeRepository(
             Result.failure(e)
         }
 
-    suspend fun awaitProcessedUpload(
+    internal suspend fun awaitProcessedUpload(
         knownIds: Set<String>,
-        onUpdate: (List<SongItem>) -> Unit = {},
-    ): List<SongItem>? {
-        var processed: List<SongItem>? = null
+        requireAccount: () -> Unit,
+        onUpdate: suspend (List<SongItem>) -> Unit,
+    ) {
         repeat(UPLOAD_PROCESSING_POLLS) {
             delay(UPLOAD_PROCESSING_POLL_INTERVAL)
-            val songs = getLibraryUploadSongsResult(limit = null).getOrNull() ?: return@repeat
-            if (songs.any { it.id !in knownIds }) {
-                processed = songs
-                onUpdate(songs)
-            }
+            requireAccount()
+            val songs =
+                try {
+                    getLibraryUploadSongsResult(limit = null).getOrNull() ?: return@repeat
+                } catch (_: CancellationException) {
+                    // A later upload can invalidate this cache read without cancelling the queue.
+                    currentCoroutineContext().ensureActive()
+                    requireAccount()
+                    return@repeat
+                }
+            requireAccount()
+            if (songs.any { it.id !in knownIds }) onUpdate(songs)
         }
-        return processed
     }
 
     private suspend fun offlineArtist(channelId: String): ArtistPageResult =
@@ -1961,17 +1962,24 @@ class YouTubeRepository(
     ): T {
         searchOperations.awaitPendingHistoryWrites()
         requireCurrentSession(session)
+        return withIsolatedSession(session) { block(YouTubeSearchOperations(it)).also { requireCurrentSession(session) } }
+    }
+
+    private suspend fun <T> withIsolatedSession(
+        session: InnerTube.SessionSnapshot,
+        block: suspend (InnerTube) -> T,
+    ): T {
         val requestTube = innerTube.createIsolatedSession(true)
-        requestTube.replaceSession(
-            session.cookie,
-            session.visitorData,
-            session.dataSyncId,
-            session.authUser,
-            session.useLoginForBrowse,
-            session.delegatedSessionId,
-        )
         try {
-            return block(YouTubeSearchOperations(requestTube)).also { requireCurrentSession(session) }
+            requestTube.replaceSession(
+                session.cookie,
+                session.visitorData,
+                session.dataSyncId,
+                session.authUser,
+                session.useLoginForBrowse,
+                session.delegatedSessionId,
+            )
+            return block(requestTube)
         } finally {
             requestTube.close()
         }
@@ -2258,10 +2266,11 @@ class YouTubeRepository(
     suspend fun uploadSong(
         fileName: String,
         contentLength: Long,
+        session: InnerTube.SessionSnapshot = innerTube.sessionSnapshot(),
         content: () -> ByteReadChannel,
     ): UploadSongResult =
         try {
-            if (!innerTube.hasSapCookieAuth()) {
+            if (!innerTube.hasSapCookieAuth(session)) {
                 return UploadSongResult(false, UploadFailure.SIGN_IN_REQUIRED)
             }
             val extension = fileName.substringAfterLast('.', missingDelimiterValue = "").lowercase()
@@ -2278,15 +2287,22 @@ class YouTubeRepository(
                 return UploadSongResult(false, UploadFailure.TOO_LARGE)
             }
 
+            val uploadSession = requireVisitorCompatibleSession(session)
             invalidateUploadedSongs()
-            val response =
+            val status =
                 try {
-                    innerTube.uploadSong(fileName, contentLength, content)
+                    withIsolatedSession(uploadSession) { tube ->
+                        val response =
+                            tube.uploadSong(fileName, contentLength) {
+                                requireCurrentSession(uploadSession)
+                                content()
+                            }
+                        response.bodyAsChannel().cancel(null)
+                        response.status.value
+                    }
                 } finally {
                     invalidateUploadedSongs()
                 }
-            val status = response.status.value
-            response.bodyAsChannel().cancel(null)
             if (status in 200..299) {
                 UploadSongResult(true)
             } else if (status == HTTP_CONFLICT) {
@@ -2716,6 +2732,19 @@ class YouTubeRepository(
             addToPlaylistLocked(playlistId, videoId, allowDuplicate, notifyChange, session).map { }
         }
 
+    /** Adds up to 100 different songs with one request. YouTube accepts or rejects them together. */
+    internal suspend fun addSongsToPlaylist(
+        playlistId: String,
+        videoIds: List<String>,
+        session: PlaybackTrackingSession,
+    ): Result<Unit> =
+        playlistAddMutex.withLock {
+            playlistMutation {
+                reconcilePlaylistAttempts(session, playlistId.removePrefix("VL"), videoIds.toSet())
+                val _ = addPlaylistBatchLocked(playlistId, videoIds, notifyChange = true, session = session).getOrThrow()
+            }
+        }
+
     internal suspend fun addToPlaylistLocked(
         playlistId: String,
         videoId: String,
@@ -3033,6 +3062,20 @@ class YouTubeRepository(
             YtLogger.w(TAG, "Offline import metadata failed type=${error::class.simpleName}")
             null
         }
+
+    /** Reads a song's names in another language through a signed-out session, without changing the app's content language. */
+    internal suspend fun getSongMetadataInLanguage(
+        videoId: String,
+        language: String,
+    ): SongItem? {
+        val guest = innerTube.createIsolatedSession(includeAccount = false)
+        try {
+            guest.locale = guest.locale.copy(hl = language)
+            return YouTubeRepository(guest).getSongMetadataForImport(videoId)
+        } finally {
+            guest.close()
+        }
+    }
 
     internal suspend fun getSongMetadataForImport(videoId: String): SongItem? =
         getSongsMetadata(listOf(videoId), throwOnFailure = true).firstOrNull()

@@ -129,6 +129,7 @@ import com.metrolist.shared.ui.navigation.PredictiveNavigationContent
 import com.metrolist.shared.ui.navigation.Screen
 import com.metrolist.shared.ui.screens.SearchScreen
 import com.metrolist.shared.ui.screens.searchScreenText
+import com.metrolist.shared.ui.theme.slideMotion
 import com.metrolist.shared.ui.tv.tvFloatingButton
 import com.metrolist.shared.utils.ShareUrls
 import com.metrolist.shared.utils.parseYouTubeStartPositionMs
@@ -580,12 +581,7 @@ fun SearchScreen(
                             }
                         },
                         itemContainer = itemContainer,
-                        onMicrophoneClick =
-                            if (voiceSearchEnabled) {
-                                launchVoiceSearch
-                            } else {
-                                { navigator.openRecognition() }
-                            },
+                        onMicrophoneClick = launchVoiceSearch.takeIf { voiceSearchEnabled },
                         focusRequester = focusRequester,
                         searchBarEndPadding = searchBarEndPadding,
                         modifier = Modifier.fillMaxSize(),
@@ -595,8 +591,8 @@ fun SearchScreen(
 
             AnimatedVisibility(
                 visible = !isQuerySubmitted && (isTv || showFloatingAction) && !isImeVisible,
-                enter = fadeIn() + slideInVertically { it / 2 },
-                exit = fadeOut() + slideOutVertically { it / 2 },
+                enter = fadeIn() + slideInVertically(slideMotion()) { it / 2 },
+                exit = fadeOut() + slideOutVertically(slideMotion()) { it / 2 },
                 modifier =
                     Modifier
                         .align(Alignment.BottomEnd)

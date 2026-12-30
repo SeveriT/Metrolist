@@ -79,11 +79,11 @@ import com.metrolist.shared.ui.components.CollectionPlayRemote
 import com.metrolist.shared.ui.components.ContainedLoadingIndicator
 import com.metrolist.shared.ui.components.GroupedListItem
 import com.metrolist.shared.ui.components.InlineSearchRow
-import com.metrolist.shared.ui.components.LazyListScrollbar
 import com.metrolist.shared.ui.components.MixingAnalysisLabel
 import com.metrolist.shared.ui.components.PlaylistHeader
 import com.metrolist.shared.ui.components.PlaylistHeaderActions
 import com.metrolist.shared.ui.components.ReorderMenu
+import com.metrolist.shared.ui.components.ScrollableListBox
 import com.metrolist.shared.ui.components.SongListItem
 import com.metrolist.shared.ui.components.mediumCollectionArtworkSize
 import com.metrolist.shared.ui.components.rememberItemPlayback
@@ -601,7 +601,8 @@ fun PlaylistContent(
                                             emptyContent()
                                         }
                                     } else {
-                                        Box(
+                                        ScrollableListBox(
+                                            state = activeListState,
                                             modifier = Modifier.weight(1f).fillMaxWidth(),
                                         ) {
                                             DragScrollableColumn(
@@ -692,10 +693,6 @@ fun PlaylistContent(
                                                     }
                                                 }
                                             }
-                                            LazyListScrollbar(
-                                                state = activeListState,
-                                                modifier = Modifier.align(Alignment.CenterEnd),
-                                            )
                                         }
                                     }
                                 }
@@ -703,7 +700,7 @@ fun PlaylistContent(
                         )
                     }
                 } else {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    ScrollableListBox(activeListState, Modifier.fillMaxSize(), contentPadding) {
                         DragScrollableColumn(
                             state = activeListState,
                             // Detaching a desktop scroll handler also cancels its child reorder gesture.
@@ -908,10 +905,6 @@ fun PlaylistContent(
                                 Spacer(if (isSearchOpen) Modifier.fillParentMaxHeight() else Modifier.height(32.dp))
                             }
                         }
-                        LazyListScrollbar(
-                            state = activeListState,
-                            modifier = Modifier.align(Alignment.CenterEnd).padding(contentPadding),
-                        )
                     }
                 }
             }

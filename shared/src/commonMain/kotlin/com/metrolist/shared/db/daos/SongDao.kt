@@ -162,7 +162,8 @@ interface SongDao {
     fun downloadedWidgetSong(): Flow<List<WidgetSong>>
 
     @Query(
-        "SELECT songId FROM event WHERE timestamp > 0 GROUP BY songId ORDER BY SUM(CASE WHEN playTimeKnown THEN playTime ELSE 0 END) DESC LIMIT 1",
+        "SELECT songId FROM event WHERE timestamp > 0 GROUP BY songId " +
+            "ORDER BY SUM(CASE WHEN playTimeKnown THEN playTime ELSE 0 END) DESC, COUNT(*) DESC, MAX(timestamp) DESC, songId LIMIT 1",
     )
     fun topWidgetSongId(): Flow<String?>
 
@@ -281,15 +282,16 @@ interface SongDao {
         FROM (SELECT e.songId, COUNT(*) AS songCountListened,
                      SUM(CASE WHEN e.playTimeKnown = 1 THEN e.playTime ELSE 0 END) AS timeListened,
                      SUM(CASE WHEN e.playTimeKnown = 1 THEN MIN(e.playTime, 300000)
-                              ELSE MIN(MAX(s.duration, 0) * 1000, 180000) END) AS rankScore
+                              ELSE MIN(MAX(s.duration, 0) * 1000, 180000) END) AS rankScore,
+                     MAX(e.timestamp) AS lastPlayedAt
               FROM event e JOIN song s ON s.id = e.songId
               WHERE e.timestamp > :fromTimeStamp AND e.timestamp <= :toTimeStamp
                     AND (e.playTimeKnown = 0 OR e.playTime >= 30000)
               GROUP BY e.songId
-              ORDER BY rankScore DESC, songCountListened DESC
+              ORDER BY rankScore DESC, songCountListened DESC, lastPlayedAt DESC, e.songId
               LIMIT :limit OFFSET :offset) plays
         JOIN song ON song.id = plays.songId
-        ORDER BY plays.rankScore DESC, plays.songCountListened DESC
+        ORDER BY plays.rankScore DESC, plays.songCountListened DESC, plays.lastPlayedAt DESC, plays.songId
     """,
     )
     // Fork: ranked by listening time with each play capped at 5 minutes, so long full-album uploads don't
@@ -869,6 +871,15 @@ interface SongDao {
 
     @Upsert
     suspend fun upsertSongEntity(song: SongEntity)
+
+    @Query(
+        "UPDATE song SET customArtist = :artist WHERE id = :songId AND customArtist IS NULL AND customTitle IS NULL " +
+            "AND isLocal = 0 AND isUploaded = 0 AND isEpisode = 0",
+    )
+    suspend fun recoverArtistEdit(
+        songId: String,
+        artist: String,
+    ): Int
 
     @Query("SELECT customTitle, customArtist FROM song WHERE id = :songId")
     suspend fun songCustomMetadata(songId: String): SongCustomMetadata?

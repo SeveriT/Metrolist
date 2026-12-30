@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -31,6 +32,7 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -47,6 +49,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -82,10 +85,13 @@ import com.metrolist.android.utils.displayName
 import com.metrolist.android.utils.launchSafely
 import com.metrolist.android.utils.startActivitySafely
 import com.metrolist.shared.amazonmusicimport.AmazonMusicImportManager
+import com.metrolist.shared.backup.ArtistRecoveryAccountMismatch
 import com.metrolist.shared.backup.AutoBackupFrequency
+import com.metrolist.shared.backup.LegacyArtistRecovery
 import com.metrolist.shared.backup.defaultBackupFilename
 import com.metrolist.shared.backup.foreignImportMessage
 import com.metrolist.shared.backup.importForeignBackup
+import com.metrolist.shared.backup.previewLegacyArtistEdits
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.entities.PlaylistEntity
 import com.metrolist.shared.deezerimport.DeezerImportManager
@@ -113,7 +119,9 @@ import com.metrolist.shared.generated.resources.backup_sensitive_message
 import com.metrolist.shared.generated.resources.backup_sensitive_title
 import com.metrolist.shared.generated.resources.backup_share_desc
 import com.metrolist.shared.generated.resources.backup_share_title
+import com.metrolist.shared.generated.resources.cancel
 import com.metrolist.shared.generated.resources.close
+import com.metrolist.shared.generated.resources.deselect_all
 import com.metrolist.shared.generated.resources.foreign_import_desc
 import com.metrolist.shared.generated.resources.foreign_import_title
 import com.metrolist.shared.generated.resources.import_action_start
@@ -125,12 +133,13 @@ import com.metrolist.shared.generated.resources.import_connect_deezer_account
 import com.metrolist.shared.generated.resources.import_connect_spotify_account
 import com.metrolist.shared.generated.resources.import_connect_tidal_account
 import com.metrolist.shared.generated.resources.import_destination_favorites
-import com.metrolist.shared.generated.resources.import_duplicate_playlist_import_anyway
 import com.metrolist.shared.generated.resources.import_duplicate_playlist_message
 import com.metrolist.shared.generated.resources.import_duplicate_playlist_skip
 import com.metrolist.shared.generated.resources.import_duplicate_playlist_title
+import com.metrolist.shared.generated.resources.import_error_details_summary
 import com.metrolist.shared.generated.resources.import_error_details_title
 import com.metrolist.shared.generated.resources.import_error_empty_playlist
+import com.metrolist.shared.generated.resources.import_error_search_limited
 import com.metrolist.shared.generated.resources.import_paste_amazon_hint
 import com.metrolist.shared.generated.resources.import_paste_amazon_prompt
 import com.metrolist.shared.generated.resources.import_paste_apple_music_hint
@@ -175,6 +184,15 @@ import com.metrolist.shared.generated.resources.or_choose_existing_playlist
 import com.metrolist.shared.generated.resources.playlist
 import com.metrolist.shared.generated.resources.playlist_imports_title
 import com.metrolist.shared.generated.resources.playlist_name
+import com.metrolist.shared.generated.resources.recover_artists_account
+import com.metrolist.shared.generated.resources.recover_artists_apply
+import com.metrolist.shared.generated.resources.recover_artists_comparison
+import com.metrolist.shared.generated.resources.recover_artists_desc
+import com.metrolist.shared.generated.resources.recover_artists_empty
+import com.metrolist.shared.generated.resources.recover_artists_failed
+import com.metrolist.shared.generated.resources.recover_artists_result
+import com.metrolist.shared.generated.resources.recover_artists_review
+import com.metrolist.shared.generated.resources.recover_artists_title
 import com.metrolist.shared.generated.resources.restore_backup
 import com.metrolist.shared.generated.resources.restore_confirm_message
 import com.metrolist.shared.generated.resources.restore_confirm_title
@@ -192,15 +210,19 @@ import com.metrolist.shared.generated.resources.restore_stage_restarting_app
 import com.metrolist.shared.generated.resources.restore_stage_stopping_app
 import com.metrolist.shared.generated.resources.restore_stage_validating_database
 import com.metrolist.shared.generated.resources.restore_stage_verifying_database
+import com.metrolist.shared.generated.resources.select_all
 import com.metrolist.shared.generated.resources.spotify_import_skipped_playlists
 import com.metrolist.shared.generated.resources.unknown
+import com.metrolist.shared.generated.resources.unknown_artist
 import com.metrolist.shared.generated.resources.youtube_music
 import com.metrolist.shared.musiclink.PendingPlaylistImport
 import com.metrolist.shared.playlistimport.AppleMusicPlaylistImporter
 import com.metrolist.shared.playlistimport.CsvColumnMapping
+import com.metrolist.shared.playlistimport.DuplicatePlaylistActions
 import com.metrolist.shared.playlistimport.ImportErrorKey
 import com.metrolist.shared.playlistimport.ImportException
 import com.metrolist.shared.playlistimport.ImportProgressState
+import com.metrolist.shared.playlistimport.ImportRunningNotice
 import com.metrolist.shared.playlistimport.ImportSourceType
 import com.metrolist.shared.playlistimport.ImportedPlaylistData
 import com.metrolist.shared.playlistimport.PlaylistImportManager
@@ -219,6 +241,7 @@ import com.metrolist.shared.ui.components.PopupVisibility
 import com.metrolist.shared.ui.menu.CsvColumnMappingDialog
 import com.metrolist.shared.ui.navigation.navigationPopupSource
 import com.metrolist.shared.ui.tv.tvFocusHighlight
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -509,6 +532,65 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
             }
         }
 
+    var artistRecovery by remember { mutableStateOf<LegacyArtistRecovery?>(null) }
+
+    fun runArtistRecovery(action: suspend () -> String?) {
+        isBusy = true
+        scope.launch {
+            val message =
+                try {
+                    action()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: ArtistRecoveryAccountMismatch) {
+                    getString(Res.string.recover_artists_account)
+                } catch (_: Exception) {
+                    getString(Res.string.recover_artists_failed)
+                } finally {
+                    isBusy = false
+                }
+            if (message != null) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    val artistRecoveryLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                runArtistRecovery {
+                    val preview =
+                        withContext(Dispatchers.IO) {
+                            requireNotNull(context.contentResolver.openInputStream(uri)).use { input ->
+                                database.previewLegacyArtistEdits(input, File(context.cacheDir, "foreign-import"), AndroidSQLiteDriver())
+                            }
+                        }
+                    if (preview.edits.isEmpty()) {
+                        getString(Res.string.recover_artists_empty)
+                    } else {
+                        artistRecovery = preview
+                        null
+                    }
+                }
+            }
+        }
+
+    artistRecovery?.let { preview ->
+        if (preview.isCurrentAccount()) {
+            ArtistRecoverySheet(
+                preview = preview,
+                onDismiss = { artistRecovery = null },
+                onApply = { selected ->
+                    artistRecovery = null
+                    runArtistRecovery {
+                        val count = withContext(Dispatchers.IO) { preview.applySelected(selected) }
+                        getString(Res.string.recover_artists_result, count, selected.size)
+                    }
+                },
+            )
+        } else {
+            LaunchedEffect(preview) { artistRecovery = null }
+        }
+    }
+
     val foreignImportLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.OpenDocument(),
@@ -563,6 +645,13 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
         filePickerLauncher.launchSafely(context, playlistFileTypes)
     }
 
+    suspend fun showMissingTracks(completed: ImportProgressState.Completed) {
+        if (completed.unresolvedTracks.isEmpty()) return
+        val summary = getString(Res.string.import_error_details_summary, completed.unresolvedTracks.size)
+        val reason = if (completed.searchLimited) "\n" + getString(Res.string.import_error_search_limited) else ""
+        errorDetails = summary + reason to completed.unresolvedTracks
+    }
+
     fun startUnifiedImport(
         data: ImportedPlaylistData,
         destination: PlaylistImportManager.Destination,
@@ -587,9 +676,10 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
                 clearRetainedPreparationResult()
                 AndroidPlaylistImportTransfer
                     .start(context, playlistImportManager, data, targetTitle, destination)
+                    .onSuccess { showMissingTracks(it) }
                     .onFailure { error ->
-                        val message = importErrorMessage(error)
-                        errorDetails = message to emptyList()
+                        val missing = (error as? PlaylistImportManager.IncompleteImportException)?.missingTracks.orEmpty()
+                        errorDetails = importErrorMessage(error) to missing
                     }
             } finally {
                 isBusy = false
@@ -609,6 +699,7 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
                 clearRetainedPreparationResult()
                 AndroidPlaylistImportTransfer
                     .startBatch(context, playlistImportManager, imports)
+                    .onSuccess { showMissingTracks(it) }
                     .onFailure { error -> errorDetails = importErrorMessage(error) to emptyList() }
             } finally {
                 isBusy = false
@@ -1190,6 +1281,7 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    if (data.provider == ImportSourceType.SPOTIFY) item { ImportRunningNotice() }
                     item {
                         OutlinedTextField(
                             state =
@@ -1370,18 +1462,21 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
                 )
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        val dest = pendingDuplicateDestination ?: return@TextButton
-                        val data = pendingImportData ?: return@TextButton
-                        duplicateWarning = null
-                        pendingDuplicateDestination = null
-                        startUnifiedImport(data, dest, ignoreDuplicate = true)
-                    },
-                    shapes = ButtonDefaults.shapes(),
+                fun start(
+                    destination: PlaylistImportManager.Destination?,
+                    ignoreDuplicate: Boolean,
                 ) {
-                    Text(stringResource(Res.string.import_duplicate_playlist_import_anyway))
+                    val data = pendingImportData ?: return
+                    if (destination == null) return
+                    duplicateWarning = null
+                    pendingDuplicateDestination = null
+                    startUnifiedImport(data, destination, ignoreDuplicate)
                 }
+                DuplicatePlaylistActions(
+                    duplicate = dup,
+                    onAddMissing = { start(it, ignoreDuplicate = false) },
+                    onImportAnyway = { start(pendingDuplicateDestination, ignoreDuplicate = true) },
+                )
             },
             dismissButton = {
                 TextButton(
@@ -1957,6 +2052,14 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit) {
                             }
                         },
                     ),
+                    SettingsSubScreenItem(
+                        title = stringResource(Res.string.recover_artists_title),
+                        description = stringResource(Res.string.recover_artists_desc),
+                        enabled = controlsEnabled,
+                        onClick = {
+                            artistRecoveryLauncher.launchSafely(context, arrayOf("application/zip", "application/octet-stream", "*/*"))
+                        },
+                    ),
                     legacyRecoveryCopy?.let {
                         SettingsSubScreenItem(
                             title = stringResource(Res.string.legacy_recovery_export_title),
@@ -2135,3 +2238,65 @@ private suspend fun Context.displayNameOf(uri: Uri): String? =
 private val PLAYLIST_FILE_EXTENSIONS = setOf("csv", "tsv", "m3u", "m3u8", "json", "txt")
 
 private fun String?.isPlaylistFileName(): Boolean = this?.substringAfterLast('.', "")?.lowercase() in PLAYLIST_FILE_EXTENSIONS
+
+@Composable
+private fun ArtistRecoverySheet(
+    preview: LegacyArtistRecovery,
+    onDismiss: () -> Unit,
+    onApply: (Set<String>) -> Unit,
+) {
+    val selected = remember(preview) { mutableStateSetOf<String>() }
+    TaskBottomSheet(
+        title = stringResource(Res.string.recover_artists_title),
+        supportingText = stringResource(Res.string.recover_artists_review),
+        onDismissRequest = onDismiss,
+    ) {
+        val allSelected = selected.size == preview.edits.size
+        TextButton(
+            onClick = {
+                if (allSelected) selected.clear() else preview.edits.mapTo(selected) { it.songId }
+            },
+            modifier = Modifier.padding(horizontal = 12.dp),
+        ) {
+            Text(stringResource(if (allSelected) Res.string.deselect_all else Res.string.select_all))
+        }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+            items(preview.edits, key = { it.songId }) { edit ->
+                val checked = edit.songId in selected
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .toggleable(checked, role = Role.Checkbox) {
+                                if (it) selected.add(edit.songId) else selected.remove(edit.songId)
+                            }.padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Checkbox(checked, onCheckedChange = null)
+                    Column(Modifier.weight(1f)) {
+                        Text(edit.title, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            stringResource(
+                                Res.string.recover_artists_comparison,
+                                edit.currentArtists.ifBlank { stringResource(Res.string.unknown_artist) },
+                                edit.savedArtists,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) }
+            Button(onClick = { onApply(selected.toSet()) }, enabled = selected.isNotEmpty()) {
+                Text(stringResource(Res.string.recover_artists_apply, selected.size))
+            }
+        }
+    }
+}

@@ -143,7 +143,7 @@ object SpotifyUrlPlaylistImporter {
                     }
 
                 val response =
-                    importRequest {
+                    importRequest(spotifyPlaylist = true) {
                         httpClient.post(CLIENT_TOKEN_URL) {
                             header(HttpHeaders.UserAgent, IMPORT_USER_AGENT)
                             header(HttpHeaders.Accept, ContentType.Application.Json.toString())
@@ -200,7 +200,7 @@ object SpotifyUrlPlaylistImporter {
     ): JsonObject {
         val embedUrl = "https://open.spotify.com/embed/$type/$id"
         val response =
-            importRequest {
+            importRequest(spotifyPlaylist = type == "playlist") {
                 httpClient.get(embedUrl) {
                     header(HttpHeaders.UserAgent, IMPORT_USER_AGENT)
                     header(HttpHeaders.Accept, "text/html")
@@ -301,6 +301,8 @@ object SpotifyUrlPlaylistImporter {
     ) {
         val clientToken = getClientToken() ?: throw ImportException(ImportErrorKey.IncompleteSource)
         var offset = initialOffset
+        var expectedTotal: Int? = null
+        onProgress(tracks.size, null)
 
         while (tracks.size < PlaylistImportManager.MAX_PLAYLIST_TRACKS) {
             val variables =
@@ -330,7 +332,7 @@ object SpotifyUrlPlaylistImporter {
                 }
 
             val response =
-                importRequest {
+                importRequest(spotifyPlaylist = true) {
                     httpClient.post(PATHFINDER_URL) {
                         attributes.put(ExpectedHttpFailureStatusCodes, TRANSIENT_IMPORT_STATUSES)
                         header(HttpHeaders.Authorization, "Bearer $accessToken")
@@ -370,7 +372,12 @@ object SpotifyUrlPlaylistImporter {
                     ?.contentOrNull
                     ?.toIntOrNull() ?: throw ImportException(ImportErrorKey.IncompleteSource)
 
-            if (offset >= totalCount) return
+            if ((expectedTotal != null && totalCount != expectedTotal) || totalCount < offset) {
+                throw ImportException(ImportErrorKey.IncompleteSource)
+            }
+            expectedTotal = totalCount
+            if (offset == totalCount && items.isEmpty()) return
+            if (offset == totalCount) throw ImportException(ImportErrorKey.IncompleteSource)
             if (items.isEmpty()) throw ImportException(ImportErrorKey.IncompleteSource)
 
             for (item in items) {
@@ -382,7 +389,7 @@ object SpotifyUrlPlaylistImporter {
                     (track["uri"] as? JsonPrimitive)?.contentOrNull
                         ?: (wrapper["_uri"] as? JsonPrimitive)?.contentOrNull
                         ?: (wrapper["uri"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-                if (uri.startsWith("spotify:local:") || trackTitle.isBlank()) continue
+                if (trackTitle.isBlank()) continue
                 val artistName =
                     ((track["artists"] as? JsonObject)?.get("items") as? JsonArray)
                         .orEmpty()
@@ -391,7 +398,8 @@ object SpotifyUrlPlaylistImporter {
                             (profile?.get("name") as? JsonPrimitive)?.contentOrNull
                         }.joinToString(", ")
                         .replace('\u00A0', ' ')
-                tracks += track.toImportTrack(trackTitle, artistName)
+                // Local files have no YouTube counterpart to look up, but the import must report them as missing.
+                tracks += track.toImportTrack(trackTitle, artistName).copy(searchAllowed = !uri.startsWith("spotify:local:"))
                 if (tracks.size >= PlaylistImportManager.MAX_PLAYLIST_TRACKS) break
             }
 

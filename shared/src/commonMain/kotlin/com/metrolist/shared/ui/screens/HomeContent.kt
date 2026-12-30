@@ -266,6 +266,7 @@ fun HomeContent(
         }
 
         DragScrollableColumn(
+            desktopScrollbar = true,
             state = listState,
             cacheWindow = if (isDesktop) LazyListDefaults.cacheWindow(listState) else mobileCacheWindow,
             modifier = Modifier.fillMaxSize().nestedScroll(scrollConnection).desktopArrowScroll(listState),

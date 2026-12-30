@@ -124,6 +124,7 @@ import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.icons.SmartShuffleSparkleIcon
 import com.metrolist.shared.ui.navigation.navigationPopupSource
+import com.metrolist.shared.ui.theme.spatialMotion
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
@@ -140,6 +141,7 @@ data class PlayerControlAction(
     val text: String? = null,
     val wide: Boolean = false,
     val trailingText: String? = null,
+    val shortcut: String? = null,
 )
 
 @Composable
@@ -157,7 +159,7 @@ internal fun playerInactiveControlContainerColor(): Color {
 }
 
 internal fun usesSolidMonochromePlayerControls(): Boolean =
-    Settings.shared.monochromePlayerControls && Settings.shared.playerBackgroundStyle == PlayerBackgroundStyle.SOLID
+    Settings.shared.monochromePlayerControls && Settings.shared.displayedPlayerBackgroundStyle == PlayerBackgroundStyle.SOLID
 
 internal val LocalPlayerDarkBackdrop = staticCompositionLocalOf { false }
 
@@ -224,7 +226,7 @@ internal fun classicPlayerControlContainerColor(): Color =
             adaptivePlayerControlContainerColor()
         }
 
-        Settings.shared.monochromePlayerControls && Settings.shared.playerBackgroundStyle == PlayerBackgroundStyle.SOLID -> {
+        Settings.shared.monochromePlayerControls && Settings.shared.displayedPlayerBackgroundStyle == PlayerBackgroundStyle.SOLID -> {
             playerInactiveControlContainerColor()
         }
 
@@ -251,7 +253,7 @@ internal fun classicPlayerControlContentColor(): Color =
     if (usesAdaptiveMonochromePlayerControls()) {
         adaptivePlayerControlContentColor()
     } else if (Settings.shared.monochromePlayerControls) {
-        if (Settings.shared.playerBackgroundStyle == PlayerBackgroundStyle.SOLID) {
+        if (Settings.shared.displayedPlayerBackgroundStyle == PlayerBackgroundStyle.SOLID) {
             if (isLightPlayerAppTheme()) Color.Black else Color.White
         } else if (isLightPlayerAppTheme()) {
             Color.White
@@ -329,7 +331,7 @@ fun Modifier.playerControlAlpha(): Modifier {
 
 @Composable
 fun Modifier.playerControlBlend(): Modifier {
-    val playerBackground = Settings.shared.playerBackgroundStyle
+    val playerBackground = Settings.shared.displayedPlayerBackgroundStyle
     val darkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val blendMode = LocalPlayerControlBlendMode.current
     val alphaProvider = LocalPlayerControlAlpha.current
@@ -391,7 +393,7 @@ fun PlayerPrimaryControls(
                     isPrevPressed || isNextPressed -> 1.3f * compactFactor
                     else -> restingPlayWeight
                 },
-            animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
+            animationSpec = spatialMotion(spring(dampingRatio = 0.6f, stiffness = 500f)),
             label = "playPauseWeight",
         )
     val backButtonWeight =
@@ -406,7 +408,7 @@ fun PlayerPrimaryControls(
                 } else {
                     restingSideWeight
                 },
-            animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
+            animationSpec = spatialMotion(spring(dampingRatio = 0.6f, stiffness = 500f)),
             label = "backButtonWeight",
         )
     val nextButtonWeight =
@@ -421,7 +423,7 @@ fun PlayerPrimaryControls(
                 } else {
                     restingSideWeight
                 },
-            animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
+            animationSpec = spatialMotion(spring(dampingRatio = 0.6f, stiffness = 500f)),
             label = "nextButtonWeight",
         )
 

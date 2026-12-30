@@ -180,6 +180,12 @@ interface PlaylistDao {
             }
         }
 
+    @Query("UPDATE playlist SET remoteSongCount = :count WHERE id = :playlistId")
+    suspend fun updateRemoteSongCount(
+        playlistId: String,
+        count: Int,
+    )
+
     @Query("UPDATE playlist SET lastUpdateTime = :now WHERE id = :playlistId")
     suspend fun updatePlaylistLastUpdated(
         playlistId: String,
@@ -397,6 +403,13 @@ interface PlaylistDao {
 
     @Query("SELECT * FROM playlist WHERE name = :name COLLATE NOCASE LIMIT 1")
     suspend fun findPlaylistByName(name: String): PlaylistEntity?
+
+    /** Prefers a playlist of the wanted kind when a local and a synced one share the name. */
+    @Query("SELECT * FROM playlist WHERE name = :name COLLATE NOCASE ORDER BY isLocal = :isLocal DESC, isEditable DESC LIMIT 1")
+    suspend fun findPlaylistByName(
+        name: String,
+        isLocal: Boolean,
+    ): PlaylistEntity?
 
     // Older imports used random IDs and kept the YouTube ID on local copies.
     @Query(

@@ -2,13 +2,16 @@
 
 package com.metrolist.shared.playlistimport
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -16,6 +19,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -32,6 +36,8 @@ import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.cancel
 import com.metrolist.shared.generated.resources.dismiss
 import com.metrolist.shared.generated.resources.import_cancelled_partial
+import com.metrolist.shared.generated.resources.import_duplicate_playlist_add_missing
+import com.metrolist.shared.generated.resources.import_duplicate_playlist_import_anyway
 import com.metrolist.shared.generated.resources.import_error_empty_input
 import com.metrolist.shared.generated.resources.import_error_empty_playlist
 import com.metrolist.shared.generated.resources.import_error_file_read_failed
@@ -46,7 +52,12 @@ import com.metrolist.shared.generated.resources.import_error_search_limited
 import com.metrolist.shared.generated.resources.import_error_track_limit
 import com.metrolist.shared.generated.resources.import_error_unsupported_playlist_entries
 import com.metrolist.shared.generated.resources.import_error_youtube_dedicated_flow
+import com.metrolist.shared.generated.resources.import_keep_running
 import com.metrolist.shared.generated.resources.import_notification_partial
+import com.metrolist.shared.generated.resources.import_queue_count
+import com.metrolist.shared.generated.resources.import_queue_paused
+import com.metrolist.shared.generated.resources.import_queue_progress
+import com.metrolist.shared.generated.resources.import_queue_waiting
 import com.metrolist.shared.generated.resources.import_status_completed
 import com.metrolist.shared.generated.resources.import_status_failed
 import com.metrolist.shared.generated.resources.import_status_fetching_metadata
@@ -92,6 +103,17 @@ private fun ImportProgressLine(
 
 @Composable
 @Suppress("FunctionName")
+fun ImportRunningNotice(modifier: Modifier = Modifier) {
+    Text(
+        stringResource(Res.string.import_keep_running),
+        modifier = modifier,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+@Suppress("FunctionName")
 fun PlaylistImportProgressCard(
     modifier: Modifier = Modifier,
     onDismiss: (() -> Unit)? = null,
@@ -100,10 +122,10 @@ fun PlaylistImportProgressCard(
     val importInfo = current ?: return
     val terminal = !importInfo.isRunning
     val failed = importInfo.state is ImportProgressState.Failed
-    val searchLimited = (importInfo.state as? ImportProgressState.Completed)?.searchLimited == true
+    val completed = importInfo.state as? ImportProgressState.Completed
 
     LaunchedEffect(importInfo.id, importInfo.state) {
-        if (importInfo.state is ImportProgressState.Completed && !searchLimited) {
+        if (completed != null && completed.unresolvedTracks.isEmpty()) {
             delay(6000.milliseconds)
             PlaylistImportStatusManager.dismiss(importInfo.id)
         }
@@ -142,7 +164,7 @@ fun PlaylistImportProgressCard(
             text = importInfo.state.statusText(),
             style = MaterialTheme.typography.labelSmall,
             color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = if (importInfo.state is ImportProgressState.Cancelled || searchLimited) Int.MAX_VALUE else 2,
+            maxLines = if (terminal) 5 else 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -155,10 +177,10 @@ fun PlaylistImportProgressIndicator(modifier: Modifier = Modifier) {
     val importInfo = current ?: return
     val terminal = !importInfo.isRunning
     val failed = importInfo.state is ImportProgressState.Failed
-    val searchLimited = (importInfo.state as? ImportProgressState.Completed)?.searchLimited == true
+    val completed = importInfo.state as? ImportProgressState.Completed
 
     LaunchedEffect(importInfo.id, importInfo.state) {
-        if (importInfo.state is ImportProgressState.Completed && !searchLimited) {
+        if (completed != null && completed.unresolvedTracks.isEmpty()) {
             delay(6000.milliseconds)
             PlaylistImportStatusManager.dismiss(importInfo.id)
         }
@@ -173,6 +195,24 @@ fun PlaylistImportProgressIndicator(modifier: Modifier = Modifier) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            val queue = importInfo.state as? ImportProgressState.Importing
+            if (queue != null) {
+                Text(
+                    if (queue.paused) {
+                        stringResource(Res.string.import_queue_paused)
+                    } else {
+                        stringResource(
+                            Res.string.import_queue_count,
+                            queue.checked,
+                            queue.total,
+                        )
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             IconButton(
                 onClick = {
                     if (terminal) PlaylistImportStatusManager.dismiss(importInfo.id) else PlaylistImportStatusManager.cancel(importInfo.id)
@@ -195,11 +235,34 @@ fun PlaylistImportProgressIndicator(modifier: Modifier = Modifier) {
     }
 }
 
+/** Material overlays several buttons in one dialog slot, so they need a layout of their own. */
+@Composable
+@Suppress("FunctionName")
+fun DuplicatePlaylistActions(
+    duplicate: ImportProgressState.DuplicateDetected,
+    onAddMissing: (PlaylistImportManager.Destination.EXISTING) -> Unit,
+    onImportAnyway: () -> Unit,
+    enabled: Boolean = true,
+) {
+    FlowRow(horizontalArrangement = Arrangement.End) {
+        TextButton(onClick = onImportAnyway, enabled = enabled, shapes = ButtonDefaults.shapes()) {
+            Text(stringResource(Res.string.import_duplicate_playlist_import_anyway))
+        }
+        duplicate.continuation?.let { continuation ->
+            TextButton(onClick = { onAddMissing(continuation) }, enabled = enabled, shapes = ButtonDefaults.shapes()) {
+                Text(stringResource(Res.string.import_duplicate_playlist_add_missing))
+            }
+        }
+    }
+}
+
 private fun ImportProgressState.progressFraction(): Float? =
     when (this) {
         is ImportProgressState.LoadingTracks -> total?.takeIf { it > 0 }?.let { loaded.toFloat() / it }
 
         is ImportProgressState.ResolvingTracks -> resolved.toFloat() / total.coerceAtLeast(1)
+
+        is ImportProgressState.Importing -> checked.toFloat() / total.coerceAtLeast(1)
 
         is ImportProgressState.SavingToLibrary -> saved.toFloat() / total.coerceAtLeast(1)
 
@@ -228,6 +291,10 @@ private fun ImportProgressState.statusText(): String =
                 resolved,
                 total,
             )
+        }
+
+        is ImportProgressState.Importing -> {
+            stringResource(if (paused) Res.string.import_queue_waiting else Res.string.import_queue_progress, checked, total, saved)
         }
 
         is ImportProgressState.SavingToLibrary -> {

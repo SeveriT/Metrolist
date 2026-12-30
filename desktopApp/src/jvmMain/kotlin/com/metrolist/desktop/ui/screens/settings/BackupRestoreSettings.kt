@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.asAwtTransferable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -102,7 +103,6 @@ import com.metrolist.shared.generated.resources.import_connect_deezer_account
 import com.metrolist.shared.generated.resources.import_connect_spotify_account
 import com.metrolist.shared.generated.resources.import_connect_tidal_account
 import com.metrolist.shared.generated.resources.import_destination_favorites
-import com.metrolist.shared.generated.resources.import_duplicate_playlist_import_anyway
 import com.metrolist.shared.generated.resources.import_duplicate_playlist_message
 import com.metrolist.shared.generated.resources.import_duplicate_playlist_skip
 import com.metrolist.shared.generated.resources.import_duplicate_playlist_title
@@ -160,12 +160,15 @@ import com.metrolist.shared.generated.resources.restoring_backup
 import com.metrolist.shared.generated.resources.sensitive_backup
 import com.metrolist.shared.generated.resources.youtube_music
 import com.metrolist.shared.musiclink.PendingPlaylistImport
+import com.metrolist.shared.playlistimport.DuplicatePlaylistActions
 import com.metrolist.shared.playlistimport.ImportErrorKey
 import com.metrolist.shared.playlistimport.ImportException
 import com.metrolist.shared.playlistimport.ImportProgressState
+import com.metrolist.shared.playlistimport.ImportRunningNotice
 import com.metrolist.shared.playlistimport.ImportSourceType
 import com.metrolist.shared.playlistimport.ImportedPlaylistData
 import com.metrolist.shared.playlistimport.PlaylistImportManager
+import com.metrolist.shared.playlistimport.PlaylistImportProgressCard
 import com.metrolist.shared.playlistimport.PlaylistImportStatusManager
 import com.metrolist.shared.playlistimport.UnifiedPlaylistImporter
 import com.metrolist.shared.playlistimport.UniversalPlaylistParser
@@ -195,10 +198,9 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
-import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
-import java.awt.datatransfer.Transferable
 import java.io.File
+import java.io.IOException
 import kotlin.time.Duration.Companion.milliseconds
 
 private enum class DesktopDestinationType {
@@ -283,14 +285,15 @@ private fun ProviderImportDialog(
                     TextButton(
                         onClick = {
                             pasteScope.launch {
+                                @OptIn(ExperimentalComposeUiApi::class)
+                                val contents = clipboard.getClipEntry()?.asAwtTransferable ?: return@launch
+                                if (!contents.isDataFlavorSupported(DataFlavor.stringFlavor)) return@launch
                                 val text =
-                                    runCatching {
-                                        @OptIn(ExperimentalComposeUiApi::class)
-                                        val transferable =
-                                            clipboard.getClipEntry()?.nativeClipEntry as? Transferable
-                                        transferable?.getTransferData(DataFlavor.stringFlavor) as? String
-                                            ?: Toolkit.getDefaultToolkit().systemClipboard.getData(DataFlavor.stringFlavor) as? String
-                                    }.getOrNull()
+                                    try {
+                                        withContext(Dispatchers.IO) { contents.getTransferData(DataFlavor.stringFlavor) as? String }
+                                    } catch (_: IOException) {
+                                        null // The program that copied the text no longer provides it.
+                                    }
                                 if (!text.isNullOrBlank()) onValueChange(text)
                             }
                         },
@@ -436,6 +439,7 @@ fun BackupRestoreSettingsScreen(colorScheme: ColorScheme) {
         if (isBusy) return
         isBusy = true
         val targetTitle = customPlaylistTitle.ifBlank { data.title }
+        val session = playlistImportManager.importSession()
         val statusId = PlaylistImportStatusManager.startImport(targetTitle, data.source)
         // Start even after cancellation so finally resets the local import state.
         val job =
@@ -462,6 +466,7 @@ fun BackupRestoreSettingsScreen(colorScheme: ColorScheme) {
                             tracks = data.tracks,
                             destination = destination,
                             provider = data.provider,
+                            session = session,
                             sourceYouTubePlaylistId = data.sourceYouTubePlaylistId,
                             coverUrl = data.coverUrl,
                         ) { state ->
@@ -487,10 +492,13 @@ fun BackupRestoreSettingsScreen(colorScheme: ColorScheme) {
                         }.onFailure { err ->
                             val failMsg = importErrorMessage(err)
                             PlaylistImportStatusManager.fail(statusId, ImportProgressState.Failed(failMsg, err))
-                            errorDetails = failMsg to emptyList()
+                            errorDetails =
+                                failMsg to (err as? PlaylistImportManager.IncompleteImportException)?.missingTracks.orEmpty()
                         }
                 } catch (e: Exception) {
-                    if (e !is CancellationException) {
+                    if (e is CancellationException) {
+                        PlaylistImportStatusManager.finishCancellation(statusId, e)
+                    } else {
                         val failMsg = importErrorMessage(e)
                         PlaylistImportStatusManager.fail(statusId, ImportProgressState.Failed(failMsg, e))
                         errorDetails = failMsg to emptyList()
@@ -597,7 +605,11 @@ fun BackupRestoreSettingsScreen(colorScheme: ColorScheme) {
                     .padding(vertical = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (isBusy) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+            if (activeImport != null) {
+                PlaylistImportProgressCard()
+            } else if (isBusy) {
+                LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+            }
             Material3SettingsGroup(
                 title = appData,
                 colorScheme = colorScheme,
@@ -696,6 +708,7 @@ fun BackupRestoreSettingsScreen(colorScheme: ColorScheme) {
                         Material3SettingsItem(
                             title = { Text(stringResource(Res.string.import_provider_spotify)) },
                             description = { Text(stringResource(Res.string.import_provider_spotify_desc)) },
+                            enabled = canLoadPlaylist,
                             onClick = {
                                 spotifyInputUrl = ""
                                 showSpotifyProviderDialog = true
@@ -704,6 +717,7 @@ fun BackupRestoreSettingsScreen(colorScheme: ColorScheme) {
                         Material3SettingsItem(
                             title = { Text(stringResource(Res.string.import_provider_apple_music)) },
                             description = { Text(stringResource(Res.string.import_provider_apple_music_desc)) },
+                            enabled = canLoadPlaylist,
                             onClick = {
                                 appleMusicInputUrl = ""
                                 showAppleMusicProviderDialog = true
@@ -712,6 +726,7 @@ fun BackupRestoreSettingsScreen(colorScheme: ColorScheme) {
                         Material3SettingsItem(
                             title = { Text(stringResource(Res.string.import_provider_youtube)) },
                             description = { Text(stringResource(Res.string.import_provider_youtube_desc)) },
+                            enabled = canLoadPlaylist,
                             onClick = {
                                 openLinkOrTextInput(
                                     titleRes = Res.string.import_provider_youtube,
@@ -723,6 +738,7 @@ fun BackupRestoreSettingsScreen(colorScheme: ColorScheme) {
                         Material3SettingsItem(
                             title = { Text(stringResource(Res.string.import_provider_deezer)) },
                             description = { Text(stringResource(Res.string.import_provider_deezer_desc)) },
+                            enabled = canLoadPlaylist,
                             onClick = {
                                 deezerInputUrl = ""
                                 showDeezerProviderDialog = true
@@ -731,6 +747,7 @@ fun BackupRestoreSettingsScreen(colorScheme: ColorScheme) {
                         Material3SettingsItem(
                             title = { Text(stringResource(Res.string.import_provider_tidal)) },
                             description = { Text(stringResource(Res.string.import_provider_tidal_desc)) },
+                            enabled = canLoadPlaylist,
                             onClick = {
                                 tidalInputUrl = ""
                                 showTidalProviderDialog = true
@@ -739,6 +756,7 @@ fun BackupRestoreSettingsScreen(colorScheme: ColorScheme) {
                         Material3SettingsItem(
                             title = { Text(stringResource(Res.string.import_provider_amazon)) },
                             description = { Text(stringResource(Res.string.import_provider_amazon_desc)) },
+                            enabled = canLoadPlaylist,
                             onClick = {
                                 amazonInputUrl = ""
                                 showAmazonProviderDialog = true
@@ -747,6 +765,7 @@ fun BackupRestoreSettingsScreen(colorScheme: ColorScheme) {
                         Material3SettingsItem(
                             title = { Text(stringResource(Res.string.import_provider_file)) },
                             description = { Text(stringResource(Res.string.import_provider_file_desc)) },
+                            enabled = canLoadPlaylist,
                             onClick = {
                                 scope.launch {
                                     runCatching {
@@ -1166,7 +1185,9 @@ fun BackupRestoreSettingsScreen(colorScheme: ColorScheme) {
                         fontWeight = FontWeight.SemiBold,
                     )
 
-                    if (data.tracks.size >= 1000) {
+                    if (data.provider == ImportSourceType.SPOTIFY) {
+                        ImportRunningNotice()
+                    } else if (data.tracks.size >= 1000) {
                         Text(
                             pluralStringResource(
                                 Res.plurals.import_playlists_notice,
@@ -1330,19 +1351,22 @@ fun BackupRestoreSettingsScreen(colorScheme: ColorScheme) {
                 )
             },
             confirmButton = {
-                TextButton(
-                    enabled = !isBusy,
-                    onClick = {
-                        val dest = pendingDuplicateDestination ?: return@TextButton
-                        val data = pendingImportData ?: return@TextButton
-                        duplicateWarning = null
-                        pendingDuplicateDestination = null
-                        startUnifiedImport(data, dest, ignoreDuplicate = true)
-                    },
-                    shapes = ButtonDefaults.shapes(),
+                fun start(
+                    destination: PlaylistImportManager.Destination?,
+                    ignoreDuplicate: Boolean,
                 ) {
-                    Text(stringResource(Res.string.import_duplicate_playlist_import_anyway))
+                    val data = pendingImportData ?: return
+                    if (destination == null) return
+                    duplicateWarning = null
+                    pendingDuplicateDestination = null
+                    startUnifiedImport(data, destination, ignoreDuplicate)
                 }
+                DuplicatePlaylistActions(
+                    duplicate = dup,
+                    onAddMissing = { start(it, ignoreDuplicate = false) },
+                    onImportAnyway = { start(pendingDuplicateDestination, ignoreDuplicate = true) },
+                    enabled = !isBusy,
+                )
             },
             dismissButton = {
                 TextButton(
