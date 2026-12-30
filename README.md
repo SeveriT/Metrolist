@@ -22,7 +22,7 @@ A personal fork of [Metrolist](https://github.com/MetrolistGroup/Metrolist), the
 - **Pinned playlists and albums:** pin them to the top of Library, long-press to reorder
 - **Spotify-style explicit badge**
 - **New releases for you:** weekly playlist from your top artists, every Friday (Settings → Auto playlists)
-- **Top 100:** ranked by listening time, each play capped at 5 minutes (YouTube-history plays at 3); plays under 30 s skipped; shows plays, average play and ranked time per song
+- **Top 100:** ranked by listening time, each play capped at 10 minutes (YouTube-history plays at 3); plays under 30 s skipped; shows plays, average play and ranked time per song
 - **History off icon** on the History button and in Search while that history is paused; long-press History to pause or resume
 - **Swipe on a song:** right adds to queue, left plays next
 - **Display density:** 80–120% in 5% steps

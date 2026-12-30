@@ -281,7 +281,7 @@ interface SongDao {
         SELECT song.*, plays.songCountListened, plays.timeListened
         FROM (SELECT e.songId, COUNT(*) AS songCountListened,
                      SUM(CASE WHEN e.playTimeKnown = 1 THEN e.playTime ELSE 0 END) AS timeListened,
-                     SUM(CASE WHEN e.playTimeKnown = 1 THEN MIN(e.playTime, 300000)
+                     SUM(CASE WHEN e.playTimeKnown = 1 THEN MIN(e.playTime, 600000)
                               ELSE MIN(MAX(s.duration, 0) * 1000, 180000) END) AS rankScore,
                      MAX(e.timestamp) AS lastPlayedAt
               FROM event e JOIN song s ON s.id = e.songId
@@ -294,7 +294,7 @@ interface SongDao {
         ORDER BY plays.rankScore DESC, plays.songCountListened DESC, plays.lastPlayedAt DESC, plays.songId
     """,
     )
-    // Fork: ranked by listening time with each play capped at 5 minutes, so long full-album uploads don't
+    // Fork: ranked by listening time with each play capped at 10 minutes, so long full-album uploads don't
     // outrank songs played often; plays under 30 seconds (skips) don't count. Plays without a known listening
     // time (YouTube history) count as the song's length, also capped. timeListened is the real total.
     fun mostPlayedSongs(
@@ -310,7 +310,7 @@ interface SongDao {
         """
         SELECT e.songId, COUNT(*) AS playCount,
                SUM(CASE WHEN e.playTimeKnown = 1 THEN e.playTime ELSE MAX(s.duration, 0) * 1000 END) AS playTimeMs,
-               SUM(CASE WHEN e.playTimeKnown = 1 THEN MIN(e.playTime, 300000)
+               SUM(CASE WHEN e.playTimeKnown = 1 THEN MIN(e.playTime, 600000)
                         ELSE MIN(MAX(s.duration, 0) * 1000, 180000) END) AS rankTimeMs
         FROM event e JOIN song s ON s.id = e.songId
         WHERE e.timestamp > :fromTimeStamp AND e.timestamp <= :toTimeStamp

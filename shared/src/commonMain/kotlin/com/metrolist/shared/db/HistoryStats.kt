@@ -71,7 +71,7 @@ data class HistoryStatGroup(
     // count too, with the song's length as their time.
     val topPlayCount: Int = 0,
     val topPlayTimeMs: Long = 0,
-    // Fork: the same plays' listening time with each play capped at 5 minutes, used to rank the Top 100.
+    // Fork: the same plays' listening time with each play capped at 10 minutes, used to rank the Top 100.
     val rankTimeMs: Long = 0,
 ) : RankedHistoryStat {
     override val rankingKey: String get() = songId
@@ -1065,8 +1065,8 @@ data class TopSongStats(
     val rankTimeMs: Long,
 )
 
-/** Fork: each play counts for at most 5 minutes, so long full-album uploads don't outrank songs played often. */
-private const val TOP_PLAY_CAP_MS = 300_000L
+/** Fork: each play counts for at most 10 minutes, so long full-album uploads don't outrank songs played often. */
+private const val TOP_PLAY_CAP_MS = 600_000L
 
 /** Fork: YouTube-history plays have no measured time, so each counts as the song's length, at most 3 minutes. */
 private const val TOP_YOUTUBE_PLAY_CAP_MS = 180_000L
@@ -1081,7 +1081,7 @@ fun MusicDatabase.mostPlayedHistorySongs(
 
 /**
  * Fork: the Top 100. Plays under 30 seconds don't count; the rest are ranked by listening time with each play
- * capped at 5 minutes (then by play count). The stats are those plays' real count and total listening time.
+ * capped at 10 minutes (then by play count). The stats are those plays' real count and total listening time.
  */
 fun MusicDatabase.mostPlayedHistorySongsWithStats(
     limit: Int = 100,
