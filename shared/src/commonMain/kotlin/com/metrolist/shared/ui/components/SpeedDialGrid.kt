@@ -742,7 +742,7 @@ fun SpeedDialDiceButton(
     shadowElevation: Dp = 6.dp,
 ) {
     val scheme = MaterialTheme.motionScheme
-    val motionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+    val motionScale = rememberMotionDurationScale()
     val motion = remember(scheme, motionScale) { SpeedDialRollMotion(scheme, motionScale > 0f) }
     val rollFrame = motion.frame(SpeedDialRemote.rollProgress)
     var widthPx by remember { mutableIntStateOf(0) }

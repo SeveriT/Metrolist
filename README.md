@@ -14,7 +14,7 @@ A personal fork of [Metrolist](https://github.com/MetrolistGroup/Metrolist), the
 - **Player layout:** play controls centred between progress bar and bottom row; Repeat before Lyrics
 - **Landscape player:** progress bar at the vertical centre
 - **Fullscreen lyrics:** ··· becomes Next track
-- Shorter progress bar handle
+- Shorter progress bar handle; no queue drag handle above the bottom row
 - **Pill navbar:** Home, Library and Search in one pill, with an action button per page
 - **Navbar stays visible** on albums, artists, playlists and History
 - **Rounded page corners** under the top bar
