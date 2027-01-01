@@ -44,8 +44,8 @@ const val NEW_RELEASES_PLAYLIST_ID = "LP_FORK_NEW_RELEASES"
 const val NEW_RELEASES_PLAYLIST_ICON = "auto_playlist_icon_new_releases"
 
 private const val DAY_MS = 86_400_000L
-private const val HISTORY_WINDOW_MS = 90 * DAY_MS
-private const val TOP_ARTIST_COUNT = 30
+private const val HISTORY_WINDOW_MS = 120 * DAY_MS
+private const val TOP_ARTIST_COUNT = 50
 private const val TRACK_LIMIT = 50
 private const val TRACKS_PER_RELEASE = 3
 private const val SIMILAR_PICKS = 15
@@ -53,7 +53,7 @@ private const val REMEMBERED_RELEASES_PER_ARTIST = 40
 private const val PARALLEL_REQUESTS = 4
 
 /** Bump when the way the playlist is built changes, so an update rebuilds it without waiting for Friday. */
-private const val BUILD_VERSION = 2
+private const val BUILD_VERSION = 3
 
 private val refreshMutex = Mutex()
 private val json = Json { ignoreUnknownKeys = true }
@@ -228,11 +228,7 @@ private suspend fun MusicDatabase.writeNewReleasesPlaylist(
 ) {
     val dao = dao()
     val existing = dao.findPlaylistEntity(NEW_RELEASES_PLAYLIST_ID)
-    if (songs.isEmpty()) {
-        if (existing != null) dao.deletePlaylistById(NEW_RELEASES_PLAYLIST_ID)
-        PlaylistChanges.notifyChanged(NEW_RELEASES_PLAYLIST_ID)
-        return
-    }
+    // A week without new releases leaves the playlist empty but in place, so Library doesn't shift around.
     val now = Instant.fromEpochMilliseconds(nowMs).toLocalDateTime(TimeZone.UTC)
     val name = getString(Res.string.new_releases_playlist)
     val description = getString(Res.string.new_releases_playlist_description)
