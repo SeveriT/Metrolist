@@ -48,6 +48,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -971,11 +972,13 @@ internal fun ArtworkSwipeBox(
 internal fun Modifier.artworkSeekGestures(
     seekEnabled: Boolean,
     stepMs: Long,
-    onTap: (() -> Unit)?,
+    onShowCanvas: (() -> Unit)?,
     tapLabel: String?,
+    onToggleControls: (() -> Unit)? = null,
     progressive: Boolean = false,
     onSeek: (Long) -> Unit,
 ): Modifier {
+    val onTap = onToggleControls ?: onShowCanvas
     if (!seekEnabled && onTap != null) {
         return focusOutline(RoundedCornerShape(PlayerArtworkCornerRadius)).clickable(
             interactionSource = null,
@@ -985,6 +988,7 @@ internal fun Modifier.artworkSeekGestures(
         )
     }
     if (!seekEnabled) return this
+    val canRestoreCanvas = onShowCanvas != null && onToggleControls == null
     val currentOnTap by rememberUpdatedState(onTap)
     val currentOnSeek by rememberUpdatedState(onSeek)
     val currentProgressive by rememberUpdatedState(progressive)
@@ -1008,7 +1012,7 @@ internal fun Modifier.artworkSeekGestures(
                 false
             }
         }.focusable(enabled = onTap != null)
-        .pointerInput(stepMs) {
+        .pointerInput(stepMs, canRestoreCanvas) {
             detectTapGestures(
                 onTap = { currentOnTap?.invoke() },
                 onDoubleTap = { offset ->
@@ -1020,6 +1024,18 @@ internal fun Modifier.artworkSeekGestures(
                     currentOnSeek(if (offset.x < size.width / 2f) -amount else amount)
                 },
             )
+        }.pointerInput(canRestoreCanvas) {
+            if (!canRestoreCanvas) return@pointerInput
+            // The inner handler gets the center press before the seek detector can wait for a second tap.
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                val third = size.width / 3f
+                if (down.position.x !in third..(2f * third)) return@awaitEachGesture
+                down.consume()
+                val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+                up.consume()
+                if (up.id == down.id) currentOnTap?.invoke()
+            }
         }
 }
 
@@ -2430,13 +2446,12 @@ fun PlayerScreen(
                                                             Settings.shared.monochromePlayerControls &&
                                                             isLightPlayerAppTheme() &&
                                                             !usesDarkBackdropPalette
-                                                    // Metadata contrast does not describe the artwork behind the top buttons.
-                                                    val protectTopActionContrast =
-                                                        staticFullscreenArtwork && usesAdaptiveMonochromePlayerControls()
+                                                    val fullscreenArtworkTopActions =
+                                                        usesFullscreenThumbnail && currentSong?.displayThumbnail != null &&
+                                                            !uiState.isLyricsVisible &&
+                                                            (staticFullscreenArtwork || playerBackground == PlayerBackgroundStyle.SOLID)
                                                     val topActionContainerColor =
-                                                        if (protectTopActionContrast) {
-                                                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f)
-                                                        } else if (usesAdaptiveMonochromePlayerControls()) {
+                                                        if (usesAdaptiveMonochromePlayerControls() || fullscreenArtworkTopActions) {
                                                             adaptivePlayerControlContainerColor()
                                                         } else if (Settings.shared.monochromePlayerControls &&
                                                             playerBackground == PlayerBackgroundStyle.SOLID
@@ -2448,9 +2463,7 @@ fun PlayerScreen(
                                                             playerInactiveControlContainerColor().copy(alpha = 0.8f)
                                                         }
                                                     val topActionContentColor =
-                                                        if (protectTopActionContrast) {
-                                                            MaterialTheme.colorScheme.onSecondaryContainer
-                                                        } else if (usesAdaptiveMonochromePlayerControls()) {
+                                                        if (usesAdaptiveMonochromePlayerControls() || fullscreenArtworkTopActions) {
                                                             adaptivePlayerControlContentColor()
                                                         } else if (playerType == PlayerType.CLASSIC) {
                                                             classicPlayerControlContentColor()
@@ -2922,11 +2935,12 @@ fun PlayerScreen(
                                                             }.artworkSeekGestures(
                                                                 seekEnabled = !isListenTogetherGuest,
                                                                 stepMs = artworkSeekStepMs,
-                                                                onTap =
+                                                                onShowCanvas = onShowCanvas,
+                                                                onToggleControls =
                                                                     if (isCanvasBackdropVisible && allowArtworkExpansion) {
                                                                         { canvasMinimalUi = !canvasMinimalUi }
                                                                     } else {
-                                                                        onShowCanvas
+                                                                        null
                                                                     },
                                                                 tapLabel =
                                                                     if (isCanvasBackdropVisible && allowArtworkExpansion) {

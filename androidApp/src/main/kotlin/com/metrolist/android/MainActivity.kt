@@ -91,6 +91,7 @@ import com.metrolist.shared.ui.components.LocalVisualWorkActive
 import com.metrolist.shared.ui.theme.AppMotionDurationScale
 import com.metrolist.shared.ui.theme.appearanceDensity
 import com.metrolist.shared.ui.utils.derivedInset
+import com.metrolist.shared.utils.SystemLocale
 import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
 import com.metrolist.shared.youtube.playback.StreamResolver
 import kotlinx.coroutines.CancellationException
@@ -257,7 +258,7 @@ class MainActivity : ComponentActivity() {
                 GlobalYouTube.applyContentRegion(
                     contentCountry = Settings.shared.contentCountry,
                     contentLanguage = Settings.shared.contentLanguage,
-                    systemLocale = AppLocale.systemLocale(this@MainActivity),
+                    systemLocale = SystemLocale.current,
                 )
                 prepareIncomingPlayback()
                 showContent()

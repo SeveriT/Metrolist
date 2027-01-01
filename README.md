@@ -6,6 +6,8 @@ A personal fork of [Metrolist](https://github.com/MetrolistGroup/Metrolist), the
 
 > [!WARNING]
 > Using Metrolist to access YouTube Music may violate YouTube's Terms of Service. You use it at your own risk.
+>
+> YouTube Music is only available in [some countries and regions](https://support.google.com/youtubemusic/answer/6313540). Metrolist does not change where your connection comes from, so YouTube's regional limits apply in the app too.
 
 ## Changes in this fork
 
