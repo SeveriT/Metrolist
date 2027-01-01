@@ -50,7 +50,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -176,8 +175,6 @@ fun SpeedDialGrid(
     showSurprise: Boolean = true,
     surpriseAtEndOfFirstPage: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(0.dp),
-    currentSongId: State<String?>,
-    isPlaying: State<Boolean>,
     isItemEnabled: (YTItem) -> Boolean = { true },
     availableWidth: Dp? = null,
 ) {
@@ -305,7 +302,6 @@ fun SpeedDialGrid(
             val itemIndex = if (!showSurprise || contentIndex < surpriseIndex) contentIndex else contentIndex - 1
             val item = items[itemIndex]
             val enabled = isItemEnabled(item)
-            val playback by rememberItemPlayback(item.id, currentSongId, isPlaying)
             SpeedDialGridItem(
                 item = item,
                 isPinned = item.id in pinnedIdSet,
@@ -538,9 +534,11 @@ fun SpeedDialGridItem(
         modifier =
             modifier
                 .navigationPopupSource(shape)
-                .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
-                .clip(shape)
-                .focusedItemBorder(shape)
+                .graphicsLayer {
+                    alpha = if (enabled) 1f else 0.38f
+                    this.shape = shape
+                    clip = true
+                }.focusedItemBorder(shape)
                 .onPreviewKeyEvent { event ->
                     if (enabled && event.type == KeyEventType.KeyDown &&
                         (event.key == Key.Menu || (event.key == Key.F10 && event.isShiftPressed)) &&
@@ -561,7 +559,7 @@ fun SpeedDialGridItem(
                 ).onSecondaryClick(onShowSecondaryMenu ?: onShowMenu),
     ) {
         if (displayItem is PlaylistItem) {
-            PlaylistCoverImage(displayItem, Modifier.fillMaxSize().clip(artworkShape))
+            PlaylistCoverImage(displayItem, Modifier.fillMaxSize())
         } else if (displayItem.thumbnail.isAutoPlaylistIcon()) {
             AutoPlaylistThumbnail(displayItem.thumbnail, Modifier.fillMaxSize(), artworkShape)
         } else if (displayItem.thumbnail != null) {
@@ -569,7 +567,7 @@ fun SpeedDialGridItem(
                 url = displayItem.displayThumbnailUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().clip(artworkShape),
+                modifier = if (artworkShape == shape) Modifier.fillMaxSize() else Modifier.fillMaxSize().clip(artworkShape),
             )
         }
 
